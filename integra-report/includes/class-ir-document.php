@@ -554,7 +554,7 @@ final class IR_Document
             if ($doc && !$doc['match']) {
                 $note .= ' — il contenuto non corrisponde pienamente alla categoria dichiarata';
             }
-            $items[] = "{$f['slot']} — " . ($docs[$f['slot']]['name'] ?? '') . ": {$f['name']} (caricato il " . IR_Format::date_it((int) $f['uploaded_at']) . "; {$note})";
+            $items[] = "{$f['slot']} — " . ($docs[$f['slot']]['name'] ?? '') . ": {$f['name']} (caricato il " . IR_Format::date_it((int) ($f['uploaded_at'] ?? 0)) . "; {$note})";
         }
         $b[] = $items ? self::ul($items) : self::p('Nessun documento caricato.');
 
@@ -909,7 +909,7 @@ final class IR_Document
                     'norm' => 'Riferimento normativo interno (aggiornato a maggio 2026)',
                     default => $c['title'],
                 };
-                $pg = $c['page_start'] ? ' — pag. ' . $c['page_start'] . (($c['page_end'] && $c['page_end'] != $c['page_start']) ? '-' . $c['page_end'] : '') : '';
+                $pg = !empty($c['page_start']) ? ' — pag. ' . $c['page_start'] . ((!empty($c['page_end']) && $c['page_end'] != $c['page_start']) ? '-' . $c['page_end'] : '') : '';
                 $C[] = ['n' => $s['cite_base'] + $ci + 1, 'source' => $src . $pg, 'text' => '«' . trim($c['cited_text']) . '»'];
             }
         }

@@ -139,7 +139,7 @@ final class IR_Claude
             }
             $spent = $state['spent'] ?? [];
         }
-        $out = ['usd' => 0.0, 'extract' => 0.0, 'write' => 0.0, 'saved_usd' => 0.0, 'saved_calls' => 0, 'calls' => 0, 'tokens' => 0, 'unknown' => []];
+        $out = ['usd' => 0.0, 'extract' => 0.0, 'write' => 0.0, 'advise' => 0.0, 'saved_usd' => 0.0, 'saved_calls' => 0, 'calls' => 0, 'tokens' => 0, 'unknown' => []];
         foreach ($spent as $k => $e) {
             [$kind, $purpose, $model] = explode('|', $k, 3);
             $c = self::cost($e, $model);
@@ -213,7 +213,7 @@ final class IR_Claude
 
     public static function effort(string $purpose): string
     {
-        $default = $purpose === 'extract' ? 'high' : 'high';
+        $default = $purpose === 'advise' ? 'medium' : 'high';
         $e = (string) get_option('ir_effort_' . $purpose, $default);
         return isset(self::EFFORTS[$e]) ? $e : $default;
     }

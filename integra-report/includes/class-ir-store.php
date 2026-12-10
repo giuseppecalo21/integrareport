@@ -81,6 +81,7 @@ final class IR_Store
             'spent' => [], // registro cumulativo dei token consumati (per la stima di spesa)
             'extraction' => ['candidates' => [], 'info' => [], 'warnings' => [], 'docs' => []],
             'overrides' => [],
+            'advice' => [], // pareri dell'AI sui confronti tra fonti
             'params' => ['zscore_model' => 'auto', 'soci_onerosi' => false, 'infragruppo_commerciali' => false, 'riparto_zes' => null],
             'kpi' => null,
             'report' => null,
