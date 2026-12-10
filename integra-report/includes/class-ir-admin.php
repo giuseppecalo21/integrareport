@@ -81,6 +81,16 @@ final class IR_Admin
         ]);
     }
 
+    /** Classe sul body della pagina applicazione: nasconde gli avvisi di WordPress e applica lo sfondo. */
+    public static function body_class(string $classes): string
+    {
+        $screen = function_exists('get_current_screen') ? get_current_screen() : null;
+        if ($screen && $screen->id === 'toplevel_page_integra-report') {
+            $classes .= ' ir-app-page';
+        }
+        return $classes;
+    }
+
     public static function render_app(): void
     {
         echo '<div class="wrap ir-wrap"><div id="ir-app"><p class="ir-loading">Caricamento…</p></div></div>';

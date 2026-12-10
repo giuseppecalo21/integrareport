@@ -80,6 +80,7 @@ final class IR_Store
             'sections_selected' => [],
             'extraction' => ['candidates' => [], 'info' => [], 'warnings' => [], 'docs' => []],
             'overrides' => [],
+            'advice' => [],
             'params' => ['zscore_model' => 'auto', 'soci_onerosi' => false, 'riparto_zes' => null],
             'kpi' => null,
             'report' => null,

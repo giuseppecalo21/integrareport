@@ -49,6 +49,7 @@ final class IR_Rest
         $r("/reports/$id/cancel", 'POST', [self::class, 'cancel']);
         $r("/reports/$id/dataset", 'GET', [self::class, 'dataset']);
         $r("/reports/$id/override", 'POST', [self::class, 'override']);
+        $r("/reports/$id/advise", 'POST', [self::class, 'advise']);
         $r("/reports/$id/compute", 'POST', [self::class, 'compute']);
         $r("/reports/$id/approve", 'POST', [self::class, 'approve']);
         $r("/reports/$id/document", 'GET', [self::class, 'document']);
@@ -337,7 +338,33 @@ final class IR_Rest
             'warnings' => $state['extraction']['warnings'],
             'docs' => $state['extraction']['docs'],
             'files' => $files,
+            'advice' => (object) self::valid_advice($state),
         ];
+    }
+
+    /** Pareri ancora validi: se le fonti del dato sono cambiate (ri-estrazione), il parere viene scartato. */
+    private static function valid_advice(array $state): array
+    {
+        $resolved = IR_Dataset::resolve($state);
+        $out = [];
+        foreach (($state['advice'] ?? []) as $key => $a) {
+            if (isset($resolved[$key]) && ($a['sig'] ?? '') === IR_Advisor::signature($resolved[$key])) {
+                $out[$key] = $a;
+            }
+        }
+        return $out;
+    }
+
+    /** Parere dell'AI su un dato con fonti discordanti o da verificare. */
+    public static function advise(WP_REST_Request $req): array
+    {
+        $id = self::id($req);
+        $b = $req->get_json_params() ?: [];
+        $key = (string) ($b['key'] ?? '');
+        if (!preg_match('/^[A-Z0-9_]+@\d{4}(-\d{2}(-\d{2})?)?$/', $key)) {
+            throw new RuntimeException('Chiave del dato non valida.');
+        }
+        return IR_Advisor::advise($id, $key, !empty($b['refresh']));
     }
 
     public static function override(WP_REST_Request $req): array

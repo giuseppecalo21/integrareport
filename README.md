@@ -15,6 +15,14 @@ L'obiettivo principale è l'**affidabilità**: ogni numero del report deve esser
 7. **Correzioni manuali solo con nota obbligatoria**: il valore originale e l'autore restano nella traccia.
 8. **Tracciabilità cliccabile**: nell'interfaccia ogni numero apre un pannello con formula → valori → dato → documento e pagina (con pulsante "Apri il documento a pagina N"). Nel file Word ogni numero è un collegamento interno alle appendici: *A — Tracciabilità dei calcoli*, *B — Registro dei dati estratti*, *C — Citazioni documentali*.
 
+## L'interfaccia
+
+- **Home**: archivio dei report come schede con anello di avanzamento, creazione rapida dalla testata.
+- **Percorso animato**: i cinque passi sono una linea con un omino che si sposta sul passo corrente e un indicatore di completamento complessivo.
+- **La fabbrica del report**: durante estrazione e stesura ogni documento (o capitolo) è una postazione; l'omino si sposta sulla postazione in lavorazione, i pezzi pronti compaiono con la spunta, con percentuale, tempo trascorso e token usati.
+- **Documenti e capitoli**: caselle con trascinamento dei file, contatori dei capitoli sbloccati in tempo reale, capitoli come schede con interruttore e selezione rapida (consigliati / tutti / nessuno).
+- **Sala confronti**: per ogni dato con fonti discordanti mostra il confronto visivo dei valori, le fonti affiancate con citazione e pagina, i *consigli del metodo* (regole deterministiche: errori di scala, arrotondamenti, voce assente vs rilevata, bilancio dell'anno vs colonna comparativa — art. 2423-ter c. 5 c.c. —, bilancio depositato vs dato contabile interno, affidabilità della lettura) e, su richiesta, il **parere dell'AI** (`POST /reports/{id}/advise`): quale valore userebbe e perché, perché potrebbe non essere giusto, cosa controllare, riferimenti normativi solo se certi. Il parere riceve solo valori e citazioni già estratti, viene salvato in cache finché le fonti non cambiano e resta un suggerimento: la scelta è sempre del consulente ed è tracciata come prima.
+
 ## Il percorso (sempre uguale)
 
 1. **Azienda** — ragione sociale, settore (per benchmark e scelta Z'/Z''), dimensione, finalità A-F.

@@ -38,7 +38,7 @@ final class IR_Claude
 
     public static function effort(string $purpose): string
     {
-        $default = $purpose === 'extract' ? 'high' : 'high';
+        $default = $purpose === 'advise' ? 'medium' : 'high';
         $e = (string) get_option('ir_effort_' . $purpose, $default);
         return isset(self::EFFORTS[$e]) ? $e : $default;
     }
