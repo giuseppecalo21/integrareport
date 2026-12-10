@@ -3,7 +3,14 @@
  * Esportazione .docx (OOXML scritto direttamente, nessuna dipendenza esterna).
  * Design system Integra: Arial; H1 706F6F 18pt; H2 009FE3 13pt; tabelle con intestazione 009FE3,
  * righe alternate F4F4F4/FFFFFF, bordi CCCCCC, larghezze in DXA; copertina con banda laterale blu.
- * Ogni numero è un collegamento interno all'appendice di tracciabilità (formula, valori, fonte).
+ *
+ * Due documenti distinti:
+ *  - "cliente": il report consulenziale (copertina, premessa, capitoli, documentazione esaminata,
+ *    appendice contabile, fonti, disclaimer). Nessun nome di file, nessun nome utente, nessun
+ *    avviso di lavorazione, nessuna citazione di materiali interni;
+ *  - "audit": il fascicolo di audit interno, a uso esclusivo dello studio (checklist di
+ *    validazione, controlli di quadratura, avvisi sul testo, tracciabilità di ogni calcolo e di
+ *    ogni dato, citazioni documentali).
  */
 
 if (!defined('ABSPATH')) {
@@ -24,11 +31,15 @@ final class IR_Docx
     private array $calc;
     private array $bm = [];          // ref => nome segnalibro
     private array $rels = [];        // collegamenti esterni
-    private array $citeBase = [];    // sezione => scostamento della numerazione globale delle citazioni
+    private array $citeIndex = [];   // "sid:n" => numero globale
+    private array $cites = [];       // numero globale => citazione
     private int $bmId = 1;
 
-    public function __construct(array $state)
+    private string $kind;
+
+    public function __construct(array $state, string $kind = 'cliente')
     {
+        $this->kind = $kind === 'audit' ? 'audit' : 'cliente';
         $this->state = $state;
         $this->model = IR_Document::build($state);
         $this->calc = $state['kpi'] ?? ['nodes' => [], 'data' => []];
@@ -41,8 +52,13 @@ final class IR_Docx
 
     public function filename(): string
     {
-        $name = sanitize_file_name($this->state['profile']['ragione_sociale'] ?: 'Report');
-        return 'Report_Consulenza_' . $name . '_' . wp_date('Y-m-d') . '.docx';
+        $name = sanitize_file_name($this->state['profile']['ragione_sociale'] ?: 'Azienda');
+        return ($this->kind === 'audit' ? 'Fascicolo_Audit_Interno_' : 'Report_Consulenziale_') . $name . '_' . wp_date('Y-m-d') . '.docx';
+    }
+
+    private function audit(): bool
+    {
+        return $this->kind === 'audit';
     }
 
     /** Genera il file e restituisce il percorso temporaneo. */
@@ -51,13 +67,13 @@ final class IR_Docx
         if (!class_exists('ZipArchive')) {
             throw new RuntimeException('Estensione PHP zip non disponibile sul server.');
         }
-        $refs = $this->model['appendices']['refs'];
+        $refs = $this->closure(IR_Document::used_refs($this->model));
         $i = 0;
         foreach ($refs as $r) {
             $this->bm[$r] = 'ir_r' . (++$i);
         }
 
-        $body = $this->cover() . $this->content();
+        $body = $this->cover() . ($this->audit() ? $this->content_audit($refs) : $this->content_cliente());
         $doc = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
             . '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">'
             . '<w:body>' . $body . '</w:body></w:document>';
@@ -77,6 +93,31 @@ final class IR_Docx
         $zip->addFromString('word/_rels/document.xml.rels', $this->doc_rels());
         $zip->close();
         return $tmp;
+    }
+
+    /** Chiusura transitiva dei riferimenti: ogni indicatore porta con sé i suoi ingressi. */
+    private function closure(array $refs): array
+    {
+        $out = [];
+        $queue = $refs;
+        while ($queue) {
+            $r = array_shift($queue);
+            if (isset($out[$r])) {
+                continue;
+            }
+            $out[$r] = true;
+            if (str_starts_with($r, 'K:')) {
+                foreach ($this->calc['nodes'][substr($r, 2)]['inputs'] ?? [] as $in) {
+                    if (!empty($in['ref'])) {
+                        $queue[] = $in['ref'];
+                    }
+                }
+            }
+        }
+        $k = array_values(array_filter(array_keys($out), fn($r) => str_starts_with($r, 'K:')));
+        $v = array_values(array_filter(array_keys($out), fn($r) => str_starts_with($r, 'V:')));
+        $i = array_values(array_filter(array_keys($out), fn($r) => str_starts_with($r, 'I:')));
+        return array_merge($k, $v, $i);
     }
 
     // ------------------------------------------------------------------ primitive
@@ -152,6 +193,9 @@ final class IR_Docx
 
     private function ref_run(string $ref, string $text, bool $bold = false): string
     {
+        if (!$this->audit()) {
+            return $this->run($text, ['b' => $bold]);
+        }
         $r = $this->run($text, ['style' => 'IrRef', 'b' => $bold]);
         return isset($this->bm[$ref]) ? '<w:hyperlink w:anchor="' . $this->bm[$ref] . '">' . $r . '</w:hyperlink>' : $r;
     }
@@ -176,17 +220,21 @@ final class IR_Docx
                     $out .= $this->ref_run($r['ref'], $r['v'], $b);
                     break;
                 case 'flag':
-                    $out .= $this->run($r['v'], ['b' => $b, 'hl' => 'yellow']);
+                    // l'evidenziazione dei numeri da verificare è uno strumento di revisione interno
+                    $out .= $this->run($r['v'], $this->audit() ? ['b' => $b, 'hl' => 'yellow'] : ['b' => $b]);
                     break;
                 case 'bad':
-                    $out .= $this->run($r['v'], ['hl' => 'red']);
+                    $out .= $this->audit() ? $this->run($r['v'], ['hl' => 'red']) : $this->run('dato non disponibile');
                     break;
+                case 'src':
+                    break; // marcatore di fonte: non visibile nel testo
                 case 'link':
                     $out .= $this->ext_link($r['v'], $r['href']);
                     break;
                 case 'cite':
-                    if (isset($this->citeBase[$sid])) {
-                        $n = $this->citeBase[$sid] + $r['c'] + 1;
+                    $key = $sid . ':' . $r['c'];
+                    $n = $this->citeIndex[$key] ?? null;
+                    if ($n !== null && $this->audit()) {
                         $out .= '<w:hyperlink w:anchor="ir_c' . $n . '">' . $this->run('[' . $n . ']', ['sup' => true, 'color' => self::BLUE]) . '</w:hyperlink>';
                     }
                     break;
@@ -267,7 +315,8 @@ final class IR_Docx
             $xml .= '<w:tr><w:trPr><w:cantSplit/></w:trPr>';
             $xml .= $this->cell($this->run($r['label'], ['b' => !empty($r['total'])]), $widths[0], $rowFill);
             foreach ($r['cells'] as $ci => $c) {
-                $content = !empty($c['ref']) ? $this->ref_run($c['ref'], $c['v'], !empty($r['total'])) : $this->run($c['v'], ['b' => !empty($r['total'])]);
+                $val = preg_match('/^[−-]?\d/u', $c['v']) ? str_replace([' ', '−'], ["\u{00A0}", "−\u{2060}"], $c['v']) : $c['v'];
+                $content = !empty($c['ref']) ? $this->ref_run($c['ref'], $val, !empty($r['total'])) : $this->run($val, ['b' => !empty($r['total'])]);
                 $fill = isset($c['level'], $fills[$c['level']]) ? $fills[$c['level']] : $rowFill;
                 $xml .= $this->cell($content, $widths[$ci + 1] ?? $rest, $fill, ['jc' => 'right']);
             }
@@ -287,16 +336,23 @@ final class IR_Docx
         $m = $this->model['meta'];
         $none = '<w:tcBorders><w:top w:val="nil"/><w:left w:val="nil"/><w:bottom w:val="nil"/><w:right w:val="nil"/></w:tcBorders>';
         $right = '';
-        $right .= $this->para($this->run('R E P O R T', ['b' => true, 'color' => self::GRAY, 'sz' => 72]), ['spacing' => [0, 120]]);
-        $right .= $this->para($this->run('Analisi Economico-Finanziaria', ['color' => self::BLUE, 'sz' => 28]), ['spacing' => [0, 40]]);
-        $right .= $this->para($this->run('e Strategica', ['color' => self::BLUE, 'sz' => 28]), ['spacing' => [0, 600]]);
-        $right .= $this->para($this->run('PREPARATO PER', ['b' => true, 'color' => self::GRAY, 'sz' => 22]), ['spacing' => [0, 80]]);
+        if ($this->audit()) {
+            $right .= $this->para($this->run('FASCICOLO', ['b' => true, 'color' => self::GRAY, 'sz' => 64]), ['spacing' => [0, 120]]);
+            $right .= $this->para($this->run('di Audit Interno', ['color' => self::BLUE, 'sz' => 28]), ['spacing' => [0, 40]]);
+            $right .= $this->para($this->run('Validazione dei dati e tracciabilità dei calcoli', ['color' => self::BLUE, 'sz' => 24]), ['spacing' => [0, 600]]);
+            $right .= $this->para($this->run('REPORT DI RIFERIMENTO', ['b' => true, 'color' => self::GRAY, 'sz' => 22]), ['spacing' => [0, 80]]);
+        } else {
+            $right .= $this->para($this->run('R E P O R T', ['b' => true, 'color' => self::GRAY, 'sz' => 72]), ['spacing' => [0, 120]]);
+            $right .= $this->para($this->run('Analisi Economico-Finanziaria', ['color' => self::BLUE, 'sz' => 28]), ['spacing' => [0, 40]]);
+            $right .= $this->para($this->run('e Strategica', ['color' => self::BLUE, 'sz' => 28]), ['spacing' => [0, 600]]);
+            $right .= $this->para($this->run('PREPARATO PER', ['b' => true, 'color' => self::GRAY, 'sz' => 22]), ['spacing' => [0, 80]]);
+        }
         $right .= $this->para($this->run($m['ragione_sociale'] ?: '—', ['b' => true, 'color' => self::GRAY, 'sz' => 36]), ['spacing' => [0, 80]]);
         $right .= $this->para($this->run($m['forma'] . ($m['piva'] ? '  │  P.IVA ' . $m['piva'] : ''), ['color' => self::GRAY, 'sz' => 22]), ['spacing' => [0, 600]]);
         $right .= $this->para($this->run($m['data'], ['color' => self::GRAY, 'sz' => 22]), ['spacing' => [0, 60]]);
         $right .= $this->para($this->run('Periodo di riferimento: ' . $m['periodo'], ['color' => self::BLUE, 'i' => true, 'sz' => 22]), ['spacing' => [0, 60]]);
         $right .= $this->para($this->run('Finalità: ' . $m['finalita'], ['color' => self::GRAY, 'sz' => 20]), ['spacing' => [0, 2400]]);
-        $right .= $this->para($this->run('Documento riservato — Versione 1.0 — Rev. del ' . $m['data'], ['color' => self::GRAY, 'sz' => 18]));
+        $right .= $this->para($this->run($this->audit() ? 'Uso esclusivo dello studio — non destinato al cliente — Rev. del ' . $m['data'] : 'Documento riservato — Versione 1.0 — Rev. del ' . $m['data'], ['color' => self::GRAY, 'sz' => 18]));
         if ($m['studio']) {
             $right .= $this->para($this->run($m['studio'] . ($m['sito'] ? '  │  ' . $m['sito'] : ''), ['color' => self::GRAY, 'sz' => 18]));
         }
@@ -317,88 +373,254 @@ final class IR_Docx
         return $this->para('', ['border' => true, 'spacing' => [0, 0], 'pagebreak' => $pagebreak]) . $this->para($this->run($text), ['style' => 'Heading1', 'keep' => true]);
     }
 
-    private function content(): string
-    {
-        $m = $this->model;
-        $ap = $m['appendices'];
-        foreach ($m['sections'] as $s) {
-            $this->citeBase[$s['id']] = $s['cite_base'];
-        }
+    private const SECT = '<w:sectPr><w:headerReference w:type="default" r:id="rIdH1"/><w:footerReference w:type="default" r:id="rIdF1"/><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1134" w:right="1134" w:bottom="1134" w:left="1134" w:header="567" w:footer="567" w:gutter="0"/></w:sectPr>';
 
-        $x = '';
-        // indice (campo TOC con elenco statico come risultato iniziale)
-        $x .= $this->para($this->run('Indice'), ['style' => 'Heading1']);
+    private function toc(array $titles): string
+    {
+        $x = $this->para($this->run('Indice'), ['style' => 'Heading1']);
         $x .= '<w:p><w:r><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText xml:space="preserve"> TOC \\o "1-2" \\h \\z \\u </w:instrText></w:r><w:r><w:fldChar w:fldCharType="separate"/></w:r>'
-            . '<w:r><w:t xml:space="preserve">Premessa metodologica</w:t></w:r></w:p>';
-        foreach ($m['sections'] as $s) {
-            $x .= $this->para($this->run($s['title']));
-        }
-        $tail = ['Checklist delle operazioni', 'Fonti normative e bibliografia', 'Disclaimer professionale', $ap['calc']['title'], $ap['data']['title']];
-        if ($ap['cites']['entries']) {
-            $tail[] = $ap['cites']['title'];
-        }
-        foreach ($tail as $t) {
+            . '<w:r><w:t xml:space="preserve">' . self::x(array_shift($titles)) . '</w:t></w:r></w:p>';
+        foreach ($titles as $t) {
             $x .= $this->para($this->run($t));
         }
         $x .= '<w:p><w:r><w:fldChar w:fldCharType="end"/></w:r></w:p>';
-        $x .= $this->para($this->run("Per aggiornare l'indice con i numeri di pagina: in Word, clic destro sull'indice > Aggiorna campo.", ['i' => true, 'color' => self::GRAY, 'sz' => 16]));
+        return $x . $this->para($this->run("Per aggiornare l'indice con i numeri di pagina: in Word, clic destro sull'indice > Aggiorna campo.", ['i' => true, 'color' => self::GRAY, 'sz' => 16]));
+    }
+
+    /** Report consulenziale destinato al cliente. */
+    private function content_cliente(): string
+    {
+        $m = $this->model;
+        $titles = array_merge(['Premessa metodologica'], array_column($m['sections'], 'title'), ["Documentazione esaminata e perimetro dell'analisi"], $m['appendice'] ? ['Appendice — Prospetti contabili riclassificati e indici'] : [], ['Fonti normative e bibliografia', 'Disclaimer professionale']);
+        $x = $this->toc($titles);
 
         $x .= $this->h1('Premessa metodologica');
         $x .= $this->blocks($m['premessa']);
-
         foreach ($m['sections'] as $s) {
             $x .= $this->h1($s['title']);
             $x .= $this->blocks($s['blocks'], $s['id'], $s['tables']);
         }
-
-        $x .= $this->h1('Checklist delle operazioni');
-        $x .= $this->blocks($m['checklist']);
+        $x .= $this->h1("Documentazione esaminata e perimetro dell'analisi");
+        $x .= $this->blocks($m['documentazione']);
+        if ($m['appendice']) {
+            $x .= $this->h1('Appendice — Prospetti contabili riclassificati e indici');
+            $x .= $this->para($this->run('Prospetti riclassificati e indicatori calcolati sui bilanci degli esercizi esaminati. Importi in euro.'), ['jc' => 'both']);
+            foreach ($m['appendice'] as $t) {
+                $x .= $this->table($t);
+            }
+        }
         $x .= $this->h1('Fonti normative e bibliografia');
         $x .= $this->blocks($m['fonti']);
         $x .= $this->h1('Disclaimer professionale');
         $x .= $this->blocks($m['disclaimer']);
-
-        $x .= $this->appendix($ap['calc']);
-        $x .= $this->appendix($ap['data']);
-        if ($ap['cites']['entries']) {
-            $x .= $this->appendix_cites($ap['cites']);
-        }
-
-        $sect = '<w:sectPr><w:headerReference w:type="default" r:id="rIdH1"/><w:footerReference w:type="default" r:id="rIdF1"/><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1134" w:right="1134" w:bottom="1134" w:left="1134" w:header="567" w:footer="567" w:gutter="0"/></w:sectPr>';
-        return $x . $sect;
+        return $x . self::SECT;
     }
 
-    /** Appendici A e B: una voce per riferimento, con segnalibro di destinazione dei collegamenti. */
-    private function appendix(array $ap): string
+    /** Fascicolo di audit interno: validazione, controlli e tracciabilità. */
+    private function content_audit(array $refs): string
     {
-        $x = $this->h1($ap['title']);
-        $x .= $this->para($this->run($ap['intro']), ['jc' => 'both']);
-        foreach ($ap['entries'] as $e) {
-            $head = $this->run($e['label'] . ': ', ['b' => true, 'color' => self::GRAY]) . $this->run($e['value'], ['b' => true, 'color' => self::BLUE]);
-            $x .= $this->para($this->bookmark($this->bm[$e['ref']], $head), ['keep' => true, 'spacing' => [200, 40]]);
-            if (isset($e['formula'])) {
-                $x .= $this->para($this->run('Formula: ', ['b' => true]) . $this->run($e['formula']), ['style' => 'IrSmall']);
+        $m = $this->model;
+        // numerazione globale delle citazioni (solo documenti del cliente e intervista)
+        $n = 0;
+        foreach ($m['sections'] as $s) {
+            foreach ($s['citations'] as $ci => $c) {
+                if (!empty($c['hidden'])) {
+                    continue;
+                }
+                $this->citeIndex[$s['id'] . ':' . $ci] = ++$n;
+                $this->cites[$n] = $c + ['section' => $s['title']];
             }
-            foreach ($e['inputs'] ?? [] as $in) {
-                $src = $in['ref'] ? $this->ref_run($in['ref'], $in['value']) : $this->run($in['value']);
-                $x .= $this->para($this->run($in['sym'] . ' = ') . $src . $this->run($in['desc'], ['color' => self::GRAY]), ['style' => 'IrSmall', 'num' => 1]);
+        }
+
+        $x = $this->toc(['Checklist delle operazioni', 'Controlli di quadratura', 'Avvisi di controllo sul testo', 'Appendice A — Tracciabilità dei calcoli', 'Appendice B — Registro dei dati estratti', 'Appendice C — Citazioni documentali']);
+        $x .= $this->h1('Checklist delle operazioni');
+        $x .= $this->para($this->run('Documento di lavoro a uso esclusivo dello studio: contiene nomi dei file, esiti di lavorazione e riferimenti agli operatori. Non va consegnato al cliente.', ['i' => true, 'color' => self::GRAY]), ['jc' => 'both']);
+        $x .= $this->blocks($m['checklist']);
+
+        $x .= $this->h1('Controlli di quadratura');
+        $ctrl = (new IR_Tables($this->state, $this->calc + ['checks' => [], 'periods' => []]))->build('controlli');
+        $x .= $ctrl ? $this->table($ctrl) : $this->para($this->run('Nessun controllo eseguito.'));
+        foreach ($this->calc['checks'] ?? [] as $c) {
+            if ($c['ok'] === false && !empty($c['note'])) {
+                $x .= $this->para($this->run($c['label'] . ' — ' . IR_Format::period_label($c['period']) . ': ', ['b' => true]) . $this->run($c['note']), ['style' => 'IrSmall']);
             }
-            foreach ($e['lines'] as $l) {
-                $o = $l['style'] === 'i' ? ['i' => true] : ($l['style'] === 'muted' ? ['color' => self::GRAY] : []);
-                $x .= $this->para(($l['k'] !== '' ? $this->run($l['k'] . ': ', ['b' => true]) : '') . $this->run($l['v'], $o), ['style' => 'IrSmall']);
+        }
+        $auto = array_filter($this->calc['data'] ?? [], static fn($e) => ($e['status'] ?? '') === 'auto');
+        if ($auto) {
+            $x .= $this->para($this->run('Conflitti tra fonti risolti con regola contabile', ['b' => true, 'color' => self::GRAY]), ['keep' => true, 'spacing' => [240, 80]]);
+            foreach ($auto as $e) {
+                $scartati = implode(', ', array_map(fn($d) => IR_Format::value($d['value'], $e['unit']) . ' (' . $this->file_label($d['file_id']) . ($d['page'] ? ', pag. ' . $d['page'] : '') . ')', $e['auto']['discarded']));
+                $x .= $this->para($this->run($e['label'] . ' — ' . IR_Format::period_label($e['period']) . ': ', ['b' => true]) . $this->run(IR_Format::value($e['value'], $e['unit']) . '. ' . $e['auto']['note'] . ' Valori scartati: ' . $scartati . '.'), ['style' => 'IrSmall']);
+            }
+        }
+
+        $x .= $this->h1('Avvisi di controllo sul testo');
+        $any = false;
+        foreach ($m['sections'] as $s) {
+            if ($s['warnings']) {
+                $any = true;
+                $x .= $this->para($this->run($s['title'], ['b' => true, 'color' => self::GRAY]), ['keep' => true, 'spacing' => [200, 40]]);
+                foreach ($s['warnings'] as $w) {
+                    $x .= $this->para($this->run($w), ['style' => 'IrSmall', 'num' => 1]);
+                }
+            }
+        }
+        if (!$any) {
+            $x .= $this->para($this->run('Nessun avviso.'));
+        }
+
+        $x .= $this->appendix_calc($refs);
+        $x .= $this->appendix_data($refs);
+        $x .= $this->appendix_cites();
+        return $x . self::SECT;
+    }
+
+    private function input_value(array $in): string
+    {
+        if (!empty($in['param'])) {
+            $v = (float) $in['value'];
+            return abs($v) < 1 && $v != 0.0 ? IR_Format::num($v * 100, 4) . '%' : IR_Format::num($v, 2);
+        }
+        if ($in['ref'] && str_starts_with($in['ref'], 'K:')) {
+            $n = $this->calc['nodes'][substr($in['ref'], 2)] ?? null;
+            return $n && $n['value'] !== null ? ($n['display'] ?? IR_Format::value($n['value'], $n['unit'])) : 'non disponibile';
+        }
+        if ($in['ref'] && str_starts_with($in['ref'], 'V:')) {
+            $e = $this->calc['data'][substr($in['ref'], 2)] ?? null;
+            return $e && $e['value'] !== null ? IR_Format::value($e['value'], $e['unit']) : 'non disponibile';
+        }
+        return $in['value'] === null ? 'non disponibile' : IR_Format::num((float) $in['value'], 2);
+    }
+
+    private function appendix_calc(array $refs): string
+    {
+        $x = $this->h1('Appendice A — Tracciabilità dei calcoli');
+        $x .= $this->para($this->run('Per ogni indicatore citato nel report: formula applicata, valori utilizzati (con collegamento alla rispettiva fonte), risultato ed eventuale soglia di valutazione. I calcoli sono eseguiti senza arrotondamenti intermedi; i valori sono esposti con ' . IR_Format::rounding_note('eur') . ', percentuali e indici con 1-2 decimali.'), ['jc' => 'both']);
+        foreach ($refs as $r) {
+            if (!str_starts_with($r, 'K:')) {
+                continue;
+            }
+            $n = $this->calc['nodes'][substr($r, 2)] ?? null;
+            if (!$n) {
+                continue;
+            }
+            $val = $n['value'] === null ? 'non valutabile' : ($n['display'] ?? IR_Format::value($n['value'], $n['unit']));
+            $head = $this->run($n['label'] . ' — ' . IR_Format::period_label($n['period']) . ': ', ['b' => true, 'color' => self::GRAY]) . $this->run($val, ['b' => true, 'color' => self::BLUE]);
+            $x .= $this->para($this->bookmark($this->bm[$r], $head), ['keep' => true, 'spacing' => [200, 40]]);
+            $x .= $this->para($this->run('Formula: ', ['b' => true]) . $this->run($n['formula']), ['style' => 'IrSmall']);
+            foreach ($n['inputs'] as $in) {
+                $label = $in['sym'] . ' = ';
+                $v = $this->input_value($in);
+                $src = $in['ref'] ? $this->ref_run($in['ref'], $v) : $this->run($v);
+                $desc = $in['param'] ? ' (parametro del modello — ' . $in['param'] . ')' : ' — ' . $in['label'];
+                $x .= $this->para($this->run($label) . $src . $this->run($desc, ['color' => self::GRAY]), ['style' => 'IrSmall', 'num' => 1]);
+            }
+            if ($n['value'] === null) {
+                $why = $n['nv_reason'] ?: implode('; ', $n['missing']);
+                $x .= $this->para($this->run('Non valutabile: ', ['b' => true]) . $this->run($why), ['style' => 'IrSmall']);
+            }
+            if ($n['eval']) {
+                $x .= $this->para($this->run('Valutazione: ', ['b' => true]) . $this->run($n['eval']['text'] . ' — ' . $n['eval']['soglia'] . ' (fonte: ' . $n['eval']['fonte'] . ')'), ['style' => 'IrSmall']);
+            }
+            if ($n['note']) {
+                $x .= $this->para($this->run('Nota: ', ['b' => true]) . $this->run($n['note']), ['style' => 'IrSmall']);
             }
         }
         return $x;
     }
 
-    private function appendix_cites(array $ap): string
+    private function file_label(?string $file_id): string
     {
-        $x = $this->h1($ap['title']);
-        $x .= $this->para($this->run($ap['intro']));
-        foreach ($ap['entries'] as $c) {
-            $head = $this->run('[' . $c['n'] . '] ', ['b' => true, 'color' => self::BLUE]) . $this->run($c['source'], ['b' => true]);
-            $x .= $this->para($this->bookmark('ir_c' . $c['n'], $head), ['style' => 'IrSmall', 'keep' => true]);
-            $x .= $this->para($this->run($c['text'], ['i' => true]), ['style' => 'IrSmall']);
+        foreach ($this->state['files'] as $f) {
+            if ($f['id'] === $file_id) {
+                return $f['slot'] . ' — ' . (IR_Catalog::documents()[$f['slot']]['name'] ?? '') . ' — file "' . $f['name'] . '"';
+            }
+        }
+        return 'documento non più presente';
+    }
+
+    private function appendix_data(array $refs): string
+    {
+        $x = $this->h1('Appendice B — Registro dei dati estratti');
+        $x .= $this->para($this->run('Per ogni dato utilizzato: documento di provenienza, pagina o posizione, citazione testuale, livello di affidabilità ed eventuali interventi manuali del consulente.'), ['jc' => 'both']);
+        foreach ($refs as $r) {
+            if (str_starts_with($r, 'V:')) {
+                $e = $this->calc['data'][substr($r, 2)] ?? null;
+                if (!$e) {
+                    continue;
+                }
+                $val = $e['value'] === null ? 'non disponibile' : IR_Format::value($e['value'], $e['unit']);
+                $head = $this->run($e['label'] . ' — ' . IR_Format::period_label($e['period']) . ': ', ['b' => true, 'color' => self::GRAY]) . $this->run($val, ['b' => true, 'color' => self::BLUE]);
+                $x .= $this->para($this->bookmark($this->bm[$r], $head), ['keep' => true, 'spacing' => [200, 40]]);
+                $s = $e['source'];
+                if (!empty($s['manual'])) {
+                    $x .= $this->para($this->run('Inserito manualmente da ' . $s['by'] . ' il ' . IR_Format::date_it((int) $s['at']) . '. Motivazione: ' . $s['note']), ['style' => 'IrSmall']);
+                } elseif ($s) {
+                    $pos = $s['page'] ? 'pag. ' . $s['page'] : ($s['pos'] ?: 'posizione n.d.');
+                    if ($s['page'] && $s['pos']) {
+                        $pos .= ', ' . $s['pos'];
+                    }
+                    $x .= $this->para($this->run('Fonte: ', ['b' => true]) . $this->run($this->file_label($s['file_id']) . ' — ' . $pos), ['style' => 'IrSmall']);
+                    $x .= $this->para($this->run('Citazione: ', ['b' => true]) . $this->run('«' . $s['quote'] . '»', ['i' => true]), ['style' => 'IrSmall']);
+                    $extra = 'Affidabilità: ' . $s['aff'];
+                    if ($s['stato'] === 'assente') {
+                        $extra .= ' — voce non presente nel prospetto (valore zero per omissione ex art. 2423-ter c.c.)';
+                    }
+                    if ($s['scale'] != 1) {
+                        $extra .= ' — valore stampato ' . IR_Format::num($s['raw'], 2) . ' × ' . IR_Format::num($s['scale'], 0) . ' (scala del documento)';
+                    }
+                    if ($e['confirmations'] > 1) {
+                        $extra .= ' — confermato da ' . $e['confirmations'] . ' fonti concordi';
+                    }
+                    if ($e['status'] === 'auto') {
+                        $extra .= ' — conflitto tra fonti risolto con regola contabile: ' . rtrim($e['auto']['note'], '.');
+                    }
+                    if ($e['status'] === 'chosen') {
+                        $extra .= ' — scelto dal consulente tra fonti discordanti';
+                    }
+                    if (!empty($e['verified'])) {
+                        $extra .= ' — verificato da ' . $e['verified']['by'] . ' il ' . IR_Format::date_it((int) $e['verified']['at']);
+                    }
+                    if ($s['note']) {
+                        $extra .= ' — ' . $s['note'];
+                    }
+                    $x .= $this->para($this->run($extra, ['color' => self::GRAY]), ['style' => 'IrSmall']);
+                }
+            } elseif (str_starts_with($r, 'I:')) {
+                foreach ($this->state['extraction']['info'] as $i) {
+                    if ('I:' . $i['id'] === $r) {
+                        $head = $this->run((IR_Catalog::info_fields()[$i['field']] ?? $i['field']) . ': ', ['b' => true, 'color' => self::GRAY]) . $this->run($i['value'], ['b' => true, 'color' => self::BLUE]);
+                        $x .= $this->para($this->bookmark($this->bm[$r], $head), ['keep' => true, 'spacing' => [200, 40]]);
+                        $pos = $i['page'] ? 'pag. ' . $i['page'] : ($i['pos'] ?: 'posizione n.d.');
+                        $x .= $this->para($this->run('Fonte: ', ['b' => true]) . $this->run($this->file_label($i['file_id']) . ' — ' . $pos), ['style' => 'IrSmall']);
+                        $x .= $this->para($this->run('Citazione: ', ['b' => true]) . $this->run('«' . $i['quote'] . '»', ['i' => true]), ['style' => 'IrSmall']);
+                    }
+                }
+            }
+        }
+        return $x;
+    }
+
+    private function appendix_cites(): string
+    {
+        if (!$this->cites) {
+            return '';
+        }
+        $x = $this->h1('Appendice C — Citazioni documentali');
+        $x .= $this->para($this->run('Passaggi dei documenti aziendali a supporto delle affermazioni qualitative di ciascun capitolo, nell\'ordine in cui compaiono nel testo.'));
+        foreach ($this->cites as $n => $c) {
+            $src = match ($c['src']['kind'] ?? '') {
+                'file' => $this->file_label($c['src']['file_id']),
+                'interview' => 'Note dell\'intervista al management',
+                default => 'Documento',
+            };
+            if (!empty($c['section'])) {
+                $src = $c['section'] . ' — ' . $src;
+            }
+            $pg = $c['page_start'] ? ' — pag. ' . $c['page_start'] . (($c['page_end'] && $c['page_end'] != $c['page_start']) ? '-' . $c['page_end'] : '') : '';
+            $head = $this->run('[' . $n . '] ', ['b' => true, 'color' => self::BLUE]) . $this->run($src . $pg, ['b' => true]);
+            $x .= $this->para($this->bookmark('ir_c' . $n, $head), ['style' => 'IrSmall', 'keep' => true]);
+            $x .= $this->para($this->run('«' . trim($c['cited_text']) . '»', ['i' => true]), ['style' => 'IrSmall']);
         }
         return $x;
     }
@@ -408,7 +630,7 @@ final class IR_Docx
     private function header(): string
     {
         $m = $this->model['meta'];
-        $p = $this->para($this->run('REPORT DI CONSULENZA  •  ' . ($m['ragione_sociale'] ?: '') . '  •  ' . $m['periodo'], ['color' => self::GRAY, 'sz' => 16]), ['jc' => 'right', 'border' => true]);
+        $p = $this->para($this->run(($this->audit() ? 'FASCICOLO DI AUDIT INTERNO — USO ESCLUSIVO DELLO STUDIO' : 'REPORT DI CONSULENZA') . '  •  ' . ($m['ragione_sociale'] ?: '') . '  •  ' . $m['periodo'], ['color' => self::GRAY, 'sz' => 16]), ['jc' => 'right', 'border' => true]);
         return '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:hdr xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">' . $p . '</w:hdr>';
     }
 
@@ -455,7 +677,7 @@ final class IR_Docx
 
     private function core(): string
     {
-        $t = self::x('Report di Consulenza — ' . ($this->state['profile']['ragione_sociale'] ?? ''));
+        $t = self::x(($this->audit() ? 'Fascicolo di audit interno — ' : 'Report di Consulenza — ') . ($this->state['profile']['ragione_sociale'] ?? ''));
         $now = gmdate('Y-m-d\TH:i:s\Z');
         return '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><cp:coreProperties xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:dcterms="http://purl.org/dc/terms/" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">'
             . "<dc:title>$t</dc:title><dc:creator>" . self::x((string) get_option('ir_studio', 'Integra')) . '</dc:creator>'

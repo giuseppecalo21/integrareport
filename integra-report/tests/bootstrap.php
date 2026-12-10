@@ -15,4 +15,21 @@ function trailingslashit($s){return rtrim($s,'/').'/';}
 function get_userdata($i){return null;}
 function apply_filters($t, $v) { return $v; }
 function wp_check_filetype($n) { return ['type' => 'application/pdf']; }
-foreach (['catalog','params','format','store','text-converter','claude','extractor','dataset','calculator','tables','writer','document','docx'] as $c) require IR_DIR . "includes/class-ir-$c.php";
+// Client API per i test: le funzioni di supporto (modelli, costi, memoria) sono quelle vere;
+// la chiamata all'API e l'allegato dei file sono sostituiti da una risposta predefinita.
+eval('?>' . str_replace('final class IR_Claude', 'class IR_Claude_Real', file_get_contents(IR_DIR . 'includes/class-ir-claude.php')));
+final class IR_Claude extends IR_Claude_Real
+{
+    public static array $calls = [];
+    public static string $reply = '';
+    public static function call(string $system, array $content, ?array $schema, string $purpose, ...$rest): array
+    {
+        self::$calls[] = ['system' => $system, 'content' => $content, 'schema' => $schema];
+        return ['text' => self::$reply, 'blocks' => [['text' => self::$reply, 'citations' => []]], 'usage' => ['input' => 1, 'output' => 1, 'cache_read' => 0, 'cache_write' => 0], 'model' => 'test', 'stop_reason' => 'end_turn'];
+    }
+    public static function file_block(int $report_id, array $file, bool $citations, ?string $title = null, ...$rest): array
+    {
+        return ['type' => 'document', 'source' => ['type' => 'text', 'mediaType' => 'text/plain', 'data' => 'x'], 'title' => $title ?? $file['name'], 'citations' => ['enabled' => $citations]];
+    }
+}
+foreach (['catalog','params','format','store','text-converter','extractor','dataset','calculator','context','tables','writer','document','docx'] as $c) require IR_DIR . "includes/class-ir-$c.php";

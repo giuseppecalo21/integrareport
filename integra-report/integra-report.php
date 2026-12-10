@@ -44,6 +44,7 @@ require_once IR_DIR . 'includes/class-ir-claude.php';
 require_once IR_DIR . 'includes/class-ir-extractor.php';
 require_once IR_DIR . 'includes/class-ir-dataset.php';
 require_once IR_DIR . 'includes/class-ir-calculator.php';
+require_once IR_DIR . 'includes/class-ir-context.php';
 require_once IR_DIR . 'includes/class-ir-tables.php';
 require_once IR_DIR . 'includes/class-ir-writer.php';
 require_once IR_DIR . 'includes/class-ir-document.php';

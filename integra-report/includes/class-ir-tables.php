@@ -147,20 +147,20 @@ final class IR_Tables
     private function t_anagrafica(): ?array
     {
         $fields = IR_Catalog::info_fields();
-        $uploaded = [];
-        foreach ($this->state['files'] ?? [] as $f) {
-            $uploaded[$f['id']] = (int) ($f['uploaded_at'] ?? 0);
-        }
-        $rank = static function (array $i) use ($uploaded): array {
+        // una riga per campo: prevale la fonte più autorevole (visura, bilancio, organigramma, atto
+        // costitutivo); a parità di fonte, il dato più recente
+        $infos = IR_Context::infos($this->state, false);
+        $slotRank = static function (array $i): int {
             $p = array_search($i['slot'] ?? '', self::ANAGRAFICA_SOURCES, true);
-            return [$p === false ? count(self::ANAGRAFICA_SOURCES) : $p, -($uploaded[$i['file_id'] ?? ''] ?? 0)];
+            return $p === false ? count(self::ANAGRAFICA_SOURCES) : (int) $p;
         };
+        $better = static fn(array $a, array $b): bool => $slotRank($a) !== $slotRank($b) ? $slotRank($a) < $slotRank($b) : $a['order'] > $b['order'];
         $best = [];
-        foreach ($this->state['extraction']['info'] ?? [] as $i) {
+        foreach ($infos as $i) {
             if (!in_array($i['field'], self::ANAGRAFICA_FIELDS, true) || trim((string) $i['value']) === '') {
                 continue;
             }
-            if (!isset($best[$i['field']]) || $rank($i) < $rank($best[$i['field']])) {
+            if (!isset($best[$i['field']]) || $better($i, $best[$i['field']])) {
                 $best[$i['field']] = $i;
             }
         }
@@ -171,7 +171,7 @@ final class IR_Tables
                 $rows[] = ['label' => $fields[$field] ?? $field, 'cells' => [['v' => $i['value'], 'ref' => 'I:' . $i['id'], 'level' => null]]];
             }
         }
-        return ['title' => 'Anagrafica societaria', 'columns' => ['Elemento', 'Dato (con fonte)'], 'rows' => $rows, 'notes' => ['Dati riportati dai documenti indicati in fonte, senza rielaborazioni. Per i dati presenti in più documenti è esposto quello della fonte più autorevole (visura camerale, quindi bilancio, organigramma e atto costitutivo).']];
+        return ['title' => 'Anagrafica societaria', 'columns' => ['Elemento', 'Dato (con fonte)'], 'rows' => $rows, 'notes' => ['Dati tratti dalla documentazione societaria esaminata. Per i dati presenti in più documenti è riportato quello della fonte più autorevole (visura camerale, quindi bilancio, organigramma e atto costitutivo) e, a parità di fonte, il più recente.']];
     }
 
     private function t_concentrazione(): ?array
@@ -200,7 +200,7 @@ final class IR_Tables
     private function t_sp_funzionale(): ?array
     {
         return $this->std('Stato Patrimoniale riclassificato — schema funzionale (sintesi)', [
-            'CCN_COMM' => [], 'IMM_NETTE' => [], 'CIN' => [null, 'total' => true], 'PN' => [], 'PFN' => [],
+            'CCN_COMM' => [], 'IMM_NETTE' => [], 'ALTRE_NETTE' => [], 'CIN' => [null, 'total' => true], 'PN' => [], 'PFN' => [], 'FONTI_FIN' => [null, 'total' => true],
         ]);
     }
 
@@ -236,7 +236,7 @@ final class IR_Tables
 
     private function t_indici_liquidita(): ?array
     {
-        return $this->std('Indici di liquidità e del circolante', ['CR' => [], 'QR' => [], 'CASH_R' => [], 'CCN' => [], 'CCN_RICAVI' => [], 'DSO' => [], 'DPO' => [], 'DIO' => [], 'CCC' => []]);
+        return $this->std('Indici di liquidità e del circolante', ['CR' => [], 'QR' => [], 'CASH_R' => [], 'CCN' => [], 'CCN_RICAVI' => [], 'DSO' => [], 'DPO' => [], 'DPO_TOT' => [], 'DIO' => [], 'CCC' => []]);
     }
 
     private function t_indici_solidita(): ?array
@@ -276,7 +276,7 @@ final class IR_Tables
         $mk('PFN_EBITDA', '< ' . IR_Format::num($b['pfn_ebitda_max'], 1) . 'x', fn($v) => $v < $b['pfn_ebitda_max']);
         $mk('DSO', $b['dso'][0] . '-' . $b['dso'][1] . ' gg', fn($v) => $v <= $b['dso'][1]);
         $mk('AUTONOMIA', '> ' . $b['autonomia_min'] . '%', fn($v) => $v > $b['autonomia_min']);
-        return ['title' => 'Confronto con i benchmark di settore — ' . $b['label'] . ' (esercizio ' . $p . ')', 'columns' => ['Indicatore', 'Valore azienda', 'Benchmark', 'Esito'], 'rows' => $rows, 'notes' => [$P['benchmark_fonte']]];
+        return ['title' => 'Confronto con i benchmark di settore — ' . $b['label'] . ' (esercizio ' . $p . ')', 'columns' => ['Indicatore', 'Valore azienda', 'Benchmark', 'Esito'], 'rows' => $rows, 'notes' => array_values(array_filter([$P['benchmark_fonte'], IR_Context::benchmark_note($this->state)]))];
     }
 
     private function t_rendiconto(): ?array
@@ -332,7 +332,7 @@ final class IR_Tables
 
     private function t_ccc(): ?array
     {
-        return $this->std('Ciclo di conversione di cassa', ['DSO' => [], 'DIO' => [], 'DPO' => [], 'CCC' => [null, 'total' => true]]);
+        return $this->std('Ciclo di conversione di cassa', ['DSO' => [], 'DIO' => [], 'DPO' => [], 'DPO_TOT' => [], 'CCC' => [null, 'total' => true]]);
     }
 
     private function t_aging(): ?array
