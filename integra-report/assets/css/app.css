@@ -719,3 +719,29 @@ body.ir-print .ir-paper { border: 0; padding: 0; box-shadow: none; }
   body.ir-print .ir-band { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
   body.ir-print .ir-tbl th, body.ir-print .ir-tbl td { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 }
+
+/* ------------------------------------------------------------ grafici e cruscotto di sintesi */
+.ir-chart { margin: 22px 0 14px; break-inside: avoid; page-break-inside: avoid; }
+.ir-chart figcaption { display: flex; flex-direction: column; gap: 2px; margin-bottom: 8px; color: #706f6f; }
+.ir-chart figcaption strong { font-size: 14px; }
+.ir-chart figcaption span { font-size: 12px; }
+.ir-chart-svg svg { display: block; width: 100%; height: auto; max-width: 100%; }
+.ir-dash-lead { color: #009fe3; font-size: 17px; margin: -6px 0 18px; }
+.ir-tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+.ir-tile { background: #f4f8fb; border-top: 4px solid #009fe3; padding: 12px 14px 14px; border-radius: 0 0 6px 6px; animation: ir-tile-in .5s ease both; }
+.ir-tile:nth-child(2) { animation-delay: .05s; } .ir-tile:nth-child(3) { animation-delay: .1s; } .ir-tile:nth-child(4) { animation-delay: .15s; }
+.ir-tile:nth-child(5) { animation-delay: .2s; } .ir-tile:nth-child(6) { animation-delay: .25s; } .ir-tile:nth-child(7) { animation-delay: .3s; } .ir-tile:nth-child(8) { animation-delay: .35s; }
+@keyframes ir-tile-in { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+.ir-tile.lv-good { border-top-color: #0aac23; } .ir-tile.lv-warn { border-top-color: #e39a00; } .ir-tile.lv-bad { border-top-color: #dc3c3d; }
+.ir-tile-l { font-size: 12px; color: #706f6f; }
+.ir-tile-v { font-size: 24px; font-weight: 700; color: #222; margin: 4px 0 2px; }
+.ir-tile-v a { color: inherit; }
+.ir-tile-s { font-size: 11.5px; color: #706f6f; }
+.ir-tile-e { font-size: 11.5px; font-weight: 700; color: #706f6f; margin-top: 6px; display: flex; align-items: center; gap: 6px; }
+.ir-tile-e i { width: 9px; height: 9px; border-radius: 50%; background: #009fe3; }
+.lv-good .ir-tile-e i { background: #0aac23; } .lv-warn .ir-tile-e i { background: #fbb315; } .lv-bad .ir-tile-e i { background: #dc3c3d; }
+.ir-dash-split { display: grid; grid-template-columns: 1.1fr 1fr; gap: 24px; align-items: center; }
+.ir-dash-att h3 { color: #009fe3; font-size: 14px; margin: 0 0 8px; }
+.ir-dash-att ul { margin: 0; padding-left: 18px; font-size: 13px; }
+@media (max-width: 900px) { .ir-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); } .ir-dash-split { grid-template-columns: 1fr; } }
+@media print { .ir-tile { animation: none; } .ir-dash { page-break-before: always; } }

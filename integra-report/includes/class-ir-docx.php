@@ -34,6 +34,8 @@ final class IR_Docx
     private array $citeIndex = [];   // "sid:n" => numero globale
     private array $cites = [];       // numero globale => citazione
     private int $bmId = 1;
+    private array $media = [];       // rId => contenuto PNG dei grafici
+    private int $picId = 1;
 
     private string $kind;
 
@@ -75,7 +77,7 @@ final class IR_Docx
 
         $body = $this->cover() . ($this->audit() ? $this->content_audit($refs) : $this->content_cliente());
         $doc = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
-            . '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">'
+            . '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture">'
             . '<w:body>' . $body . '</w:body></w:document>';
 
         $tmp = wp_tempnam('ir-report.docx');
@@ -90,6 +92,9 @@ final class IR_Docx
         $zip->addFromString('word/settings.xml', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:settings xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:updateFields w:val="true"/><w:defaultTabStop w:val="708"/><w:compat><w:compatSetting w:name="compatibilityMode" w:uri="http://schemas.microsoft.com/office/word" w:val="15"/></w:compat></w:settings>');
         $zip->addFromString('word/header1.xml', $this->header());
         $zip->addFromString('word/footer1.xml', $this->footer());
+        foreach ($this->media as $rid => $png) {
+            $zip->addFromString('word/media/' . $rid . '.png', $png);
+        }
         $zip->addFromString('word/_rels/document.xml.rels', $this->doc_rels());
         $zip->close();
         return $tmp;
@@ -243,7 +248,7 @@ final class IR_Docx
         return $out;
     }
 
-    private function blocks(array $blocks, string $sid = '', array $tables = []): string
+    private function blocks(array $blocks, string $sid = '', array $tables = [], array $charts = []): string
     {
         $out = '';
         foreach ($blocks as $b) {
@@ -263,6 +268,9 @@ final class IR_Docx
                 case 'table':
                     if (isset($tables[$b['id']])) {
                         $out .= $this->table($tables[$b['id']]);
+                        foreach ($charts[$b['id']] ?? [] as $spec) {
+                            $out .= $this->chart($spec);
+                        }
                     }
                     break;
             }
@@ -329,6 +337,121 @@ final class IR_Docx
         return $xml;
     }
 
+    // ------------------------------------------------------------------ grafici
+
+    /** Larghezza utile in EMU e scala px logici → EMU (680 px + margini = larghezza della pagina). */
+    private const EMU_W = 6120000;
+
+    /** Immagine in linea (PNG del grafico). Vuota se il server non può disegnare (GD assente). */
+    private function image(array $spec, ?int $maxEmu = null): string
+    {
+        $png = IR_Chart_Render::png($spec, 3);
+        if (!$png) {
+            return '';
+        }
+        $rid = 'rIdImg' . (count($this->media) + 1);
+        $this->media[$rid] = $png['data'];
+        $perPx = self::EMU_W / (IR_Chart_Render::W + 16);
+        $cx = (int) round($png['w'] * $perPx);
+        $cy = (int) round($png['h'] * $perPx);
+        if ($maxEmu && $cx > $maxEmu) {
+            $cy = (int) round($cy * $maxEmu / $cx);
+            $cx = $maxEmu;
+        }
+        $id = $this->picId++;
+        $name = self::x($spec['title'] ?? 'Grafico');
+        return '<w:r><w:drawing><wp:inline distT="0" distB="0" distL="0" distR="0"><wp:extent cx="' . $cx . '" cy="' . $cy . '"/><wp:effectExtent l="0" t="0" r="0" b="0"/>'
+            . '<wp:docPr id="' . $id . '" name="Grafico ' . $id . '" descr="' . $name . '"/><wp:cNvGraphicFramePr><a:graphicFrameLocks noChangeAspect="1"/></wp:cNvGraphicFramePr>'
+            . '<a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:pic><pic:nvPicPr><pic:cNvPr id="' . $id . '" name="grafico' . $id . '.png"/><pic:cNvPicPr/></pic:nvPicPr>'
+            . '<pic:blipFill><a:blip r:embed="' . $rid . '"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill>'
+            . '<pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="' . $cx . '" cy="' . $cy . '"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r>';
+    }
+
+    /** Grafico con titolo, sottotitolo e nota, tenuto insieme sulla stessa pagina. */
+    private function chart(array $spec): string
+    {
+        $img = $this->image($spec);
+        if ($img === '') {
+            return '';
+        }
+        $x = $this->para($this->run($spec['title'], ['b' => true, 'color' => self::GRAY]), ['keep' => true, 'spacing' => [280, 0]]);
+        if (!empty($spec['subtitle'])) {
+            $x .= $this->para($this->run($spec['subtitle'], ['color' => self::GRAY, 'sz' => 18]), ['keep' => true, 'spacing' => [0, 80]]);
+        }
+        $x .= $this->para($img, ['keep' => !empty($spec['note']), 'spacing' => [0, 40]]);
+        if (!empty($spec['note'])) {
+            $x .= $this->para($this->run($spec['note']), ['style' => 'Caption']);
+        }
+        return $x;
+    }
+
+    private const LEVEL_COLOR = ['good' => '0AAC23', 'warn' => 'E39A00', 'bad' => 'DC3C3D'];
+
+    /** Cruscotto di sintesi: riquadri con i numeri chiave, esiti degli indicatori, andamento. */
+    private function dashboard(array $d): string
+    {
+        $x = $this->h1($d['title']);
+        $x .= $this->para($this->run($d['subtitle'], ['color' => self::BLUE, 'sz' => 24]), ['spacing' => [0, 200]]);
+
+        // riquadri: 4 per riga
+        $tiles = $d['tiles'];
+        if ($tiles) {
+            $cols = 4;
+            $w = intdiv(self::CONTENT_W, $cols);
+            $none = '<w:tcBorders><w:left w:val="single" w:sz="18" w:space="0" w:color="FFFFFF"/><w:right w:val="single" w:sz="18" w:space="0" w:color="FFFFFF"/><w:bottom w:val="nil"/>';
+            $x .= '<w:tbl><w:tblPr><w:tblW w:w="' . self::CONTENT_W . '" w:type="dxa"/><w:tblLayout w:type="fixed"/></w:tblPr><w:tblGrid>' . str_repeat('<w:gridCol w:w="' . $w . '"/>', $cols) . '</w:tblGrid>';
+            foreach (array_chunk($tiles, $cols) as $ri => $row) {
+                if ($ri > 0) {
+                    // riga di separazione: i bordi colorati delle righe non si fondono
+                    $x .= '<w:tr><w:trPr><w:trHeight w:val="140" w:hRule="exact"/></w:trPr>' . str_repeat('<w:tc><w:tcPr><w:tcW w:w="' . $w . '" w:type="dxa"/><w:tcBorders><w:top w:val="nil"/><w:left w:val="nil"/><w:bottom w:val="nil"/><w:right w:val="nil"/></w:tcBorders></w:tcPr><w:p><w:pPr><w:spacing w:before="0" w:after="0"/><w:rPr><w:sz w:val="2"/></w:rPr></w:pPr></w:p></w:tc>', $cols) . '</w:tr>';
+                }
+                $x .= '<w:tr><w:trPr><w:cantSplit/></w:trPr>';
+                for ($i = 0; $i < $cols; $i++) {
+                    $t = $row[$i] ?? null;
+                    $accent = $t && $t['level'] ? self::LEVEL_COLOR[$t['level']] : self::BLUE;
+                    $tcpr = '<w:tcW w:w="' . $w . '" w:type="dxa"/>' . ($t ? $none . '<w:top w:val="single" w:sz="24" w:space="0" w:color="' . $accent . '"/></w:tcBorders><w:shd w:val="clear" w:color="auto" w:fill="F4F8FB"/>' : '<w:tcBorders><w:top w:val="nil"/><w:left w:val="nil"/><w:bottom w:val="nil"/><w:right w:val="nil"/></w:tcBorders>')
+                        . '<w:tcMar><w:top w:w="140" w:type="dxa"/><w:left w:w="160" w:type="dxa"/><w:bottom w:w="140" w:type="dxa"/><w:right w:w="120" w:type="dxa"/></w:tcMar>';
+                    $content = '<w:p/>';
+                    if ($t) {
+                        $content = $this->para($this->run($t['label'], ['color' => self::GRAY, 'sz' => 17]), ['spacing' => [0, 40]])
+                            . $this->para($this->run($t['value'], ['b' => true, 'color' => self::TEXT, 'sz' => 32]), ['spacing' => [0, 40]])
+                            . ($t['sub'] ? $this->para($this->run($t['sub'], ['color' => self::GRAY, 'sz' => 16]), ['spacing' => [0, 20]]) : '')
+                            . ($t['level'] ? $this->para($this->run('● ', ['color' => self::LEVEL_COLOR[$t['level']], 'sz' => 18]) . $this->run($t['level_text'], ['b' => true, 'color' => self::GRAY, 'sz' => 16]), ['spacing' => [0, 0]]) : '');
+                    }
+                    $x .= '<w:tc><w:tcPr>' . $tcpr . '</w:tcPr>' . $content . '</w:tc>';
+                }
+                $x .= '</w:tr>';
+            }
+            $x .= '</w:tbl>';
+        }
+
+        // esiti degli indicatori: anello a sinistra, punti di attenzione a destra
+        if (!empty($d['outcome'])) {
+            $o = $d['outcome'];
+            $x .= $this->para($this->run($o['title'], ['b' => true, 'color' => self::GRAY]), ['keep' => true, 'spacing' => [320, 0]]);
+            $x .= $this->para($this->run($o['subtitle'], ['color' => self::GRAY, 'sz' => 18]), ['keep' => true, 'spacing' => [0, 80]]);
+            $lw = 5000;
+            $rw = self::CONTENT_W - $lw;
+            $nob = '<w:tcBorders><w:top w:val="nil"/><w:left w:val="nil"/><w:bottom w:val="nil"/><w:right w:val="nil"/></w:tcBorders>';
+            $right = $this->para($this->run('Indicatori da tenere sotto osservazione', ['b' => true, 'color' => self::BLUE, 'sz' => 20]), ['spacing' => [0, 80]]);
+            if ($d['attention']) {
+                foreach (array_slice($d['attention'], 0, 9) as $a) {
+                    $right .= $this->para($this->run($a['label'] . ': ', ['sz' => 18]) . $this->run($a['value'], ['b' => true, 'sz' => 18]), ['style' => 'IrSmall', 'num' => 1]);
+                }
+            } else {
+                $right .= $this->para($this->run('Nessun indicatore sotto la soglia di attenzione.', ['sz' => 18]), ['style' => 'IrSmall']);
+            }
+            $x .= '<w:tbl><w:tblPr><w:tblW w:w="' . self::CONTENT_W . '" w:type="dxa"/><w:tblLayout w:type="fixed"/></w:tblPr><w:tblGrid><w:gridCol w:w="' . $lw . '"/><w:gridCol w:w="' . $rw . '"/></w:tblGrid><w:tr><w:trPr><w:cantSplit/></w:trPr>'
+                . '<w:tc><w:tcPr><w:tcW w:w="' . $lw . '" w:type="dxa"/>' . $nob . '<w:vAlign w:val="center"/></w:tcPr>' . $this->para($this->image($o, (int) round($lw * 635))) . '</w:tc>'
+                . '<w:tc><w:tcPr><w:tcW w:w="' . $rw . '" w:type="dxa"/>' . $nob . '<w:vAlign w:val="center"/></w:tcPr>' . $right . '</w:tc></w:tr></w:tbl>';
+        }
+        foreach ($d['charts'] as $spec) {
+            $x .= $this->chart($spec);
+        }
+        $x .= $this->para($this->run($d['note']), ['style' => 'Caption', 'spacing' => [160, 0]]);
+        return $x;
+    }
+
     // ------------------------------------------------------------------ parti del documento
 
     private function cover(): string
@@ -391,14 +514,17 @@ final class IR_Docx
     private function content_cliente(): string
     {
         $m = $this->model;
-        $titles = array_merge(['Premessa metodologica'], array_column($m['sections'], 'title'), ["Documentazione esaminata e perimetro dell'analisi"], $m['appendice'] ? ['Appendice — Prospetti contabili riclassificati e indici'] : [], ['Fonti normative e bibliografia', 'Disclaimer professionale']);
+        $titles = array_merge(!empty($m['dashboard']) ? [$m['dashboard']['title']] : [], ['Premessa metodologica'], array_column($m['sections'], 'title'), ["Documentazione esaminata e perimetro dell'analisi"], $m['appendice'] ? ['Appendice — Prospetti contabili riclassificati e indici'] : [], ['Fonti normative e bibliografia', 'Disclaimer professionale']);
         $x = $this->toc($titles);
 
+        if (!empty($m['dashboard'])) {
+            $x .= $this->dashboard($m['dashboard']);
+        }
         $x .= $this->h1('Premessa metodologica');
         $x .= $this->blocks($m['premessa']);
         foreach ($m['sections'] as $s) {
             $x .= $this->h1($s['title']);
-            $x .= $this->blocks($s['blocks'], $s['id'], $s['tables']);
+            $x .= $this->blocks($s['blocks'], $s['id'], $s['tables'], $s['charts'] ?? []);
         }
         $x .= $this->h1("Documentazione esaminata e perimetro dell'analisi");
         $x .= $this->blocks($m['documentazione']);
@@ -658,13 +784,16 @@ final class IR_Docx
         foreach ($this->rels as $id => $url) {
             $x .= '<Relationship Id="' . $id . '" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/hyperlink" Target="' . self::x($url) . '" TargetMode="External"/>';
         }
+        foreach (array_keys($this->media) as $id) {
+            $x .= '<Relationship Id="' . $id . '" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/' . $id . '.png"/>';
+        }
         return $x . '</Relationships>';
     }
 
     private function content_types(): string
     {
         return '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">'
-            . '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/>'
+            . '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Default Extension="png" ContentType="image/png"/>'
             . '<Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/>'
             . '<Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/>'
             . '<Override PartName="/word/numbering.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.numbering+xml"/>'

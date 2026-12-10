@@ -32,4 +32,4 @@ final class IR_Claude extends IR_Claude_Real
         return ['type' => 'document', 'source' => ['type' => 'text', 'mediaType' => 'text/plain', 'data' => 'x'], 'title' => $title ?? $file['name'], 'citations' => ['enabled' => $citations]];
     }
 }
-foreach (['catalog','params','format','store','text-converter','extractor','dataset','calculator','context','tables','writer','document','docx'] as $c) require IR_DIR . "includes/class-ir-$c.php";
+foreach (['catalog','params','format','store','text-converter','extractor','dataset','calculator','context','tables','chart-render','charts','writer','document','docx'] as $c) require IR_DIR . "includes/class-ir-$c.php";

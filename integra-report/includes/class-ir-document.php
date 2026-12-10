@@ -357,6 +357,8 @@ final class IR_Document
         $sections = [];
         $n = 0;
         $citeBase = 0; // le citazioni hanno numerazione unica in tutto il documento
+        $chartMaker = new IR_Charts($state, $calc);
+        $chartSeen = [];
         foreach ($order as $sid) {
             $sec = $report['sections'][$sid] ?? null;
             if (!$sec || ($sec['status'] ?? '') !== 'ok') {
@@ -375,7 +377,17 @@ final class IR_Document
             if (isset($tables['benchmark']) && ($note = IR_Context::benchmark_note($state)) && !in_array($note, $tables['benchmark']['notes'], true)) {
                 $tables['benchmark']['notes'][] = $note;
             }
-            $sections[] = ['id' => $sid, 'num' => $num, 'title' => self::section_title($sid, $num), 'blocks' => self::renumber_blocks($sec['blocks'], (int) $num, $hidden), 'tables' => $tables, 'citations' => $sec['citations'], 'warnings' => $sec['warnings'], 'cite_base' => $citeBase];
+            // grafici: ciascuno segue la tabella da cui è tratto (stessi indicatori, nessun numero nuovo)
+            $charts = [];
+            foreach (array_keys($tables) as $tid) {
+                foreach ($chartMaker->for_table($tid) as $spec) {
+                    if (!isset($chartSeen[$spec['id']])) {
+                        $chartSeen[$spec['id']] = true;
+                        $charts[$tid][] = IR_Charts::with_svg($spec);
+                    }
+                }
+            }
+            $sections[] = ['id' => $sid, 'num' => $num, 'title' => self::section_title($sid, $num), 'blocks' => self::renumber_blocks($sec['blocks'], (int) $num, $hidden), 'tables' => $tables, 'charts' => $charts, 'citations' => $sec['citations'], 'warnings' => $sec['warnings'], 'cite_base' => $citeBase];
             $citeBase += count($sec['citations']);
         }
 
@@ -431,8 +443,17 @@ final class IR_Document
             self::p('Il presente report ha valore esclusivamente consulenziale e gestionale. Non costituisce certificazione di bilancio, revisione legale dei conti, parere legale o fiscale vincolante. Le valutazioni espresse sono frutto di analisi tecnica condotta in buona fede sulla base delle informazioni disponibili alla data di emissione.'),
         ]);
 
+        $dashboard = $sections ? $chartMaker->dashboard() : null;
+        if ($dashboard) {
+            $dashboard['charts'] = array_map([IR_Charts::class, 'with_svg'], $dashboard['charts']);
+            if ($dashboard['outcome']) {
+                $dashboard['outcome'] = IR_Charts::with_svg($dashboard['outcome']);
+            }
+        }
+
         return [
             'meta' => $meta,
+            'dashboard' => $dashboard,
             'premessa' => $premessa,
             'sections' => $sections,
             'documentazione' => self::documentazione($state, $sections, $missing),

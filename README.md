@@ -18,9 +18,11 @@ L'obiettivo principale è l'**affidabilità**: ogni numero del report deve esser
 8. **Tracciabilità cliccabile**: nell'interfaccia ogni numero apre un pannello con formula → valori → dato → documento e pagina (con pulsante "Apri il documento a pagina N").
 9. **Due file distinti all'esportazione.** Il **Report per il cliente** contiene copertina, premessa, capitoli numerati in sequenza, documentazione esaminata (descritta in modo formale), appendice contabile, fonti e disclaimer: nessun nome di file, nome utente, avviso di lavorazione o materiale interno. Il **Fascicolo di audit interno**, a uso esclusivo dello studio, contiene checklist, controlli di quadratura con la possibile causa degli scostamenti, avvisi sul testo e le appendici *A — Tracciabilità dei calcoli*, *B — Registro dei dati estratti*, *C — Citazioni documentali*.
 10. **Contesto globale condiviso.** Prima della stesura una scheda di inquadramento (qualifica dimensionale ex Racc. 2003/361/CE compresa la regola sul controllo pubblico, rapporti di gruppo, specificità del settore) viene generata una volta e passata a tutti i capitoli insieme ai dati dimensionali certi (ricavi, totale attivo, patrimonio netto, addetti). La scheda orienta il testo e non modifica alcun numero; ciò che non è documentato resta "da verificare".
+11. **Grafici senza numeri nuovi.** Il report per il cliente si apre con un **cruscotto di sintesi** (riquadri con ricavi, EBITDA, risultato, PFN, patrimonio netto, Z-Score, current ratio e DSCR, ciascuno con il suo esito; anello con il conteggio degli indicatori adeguati, da tenere sotto osservazione e critici; elenco dei punti di attenzione) e ogni tabella dei capitoli è seguita dal suo grafico: andamento di ricavi, EBITDA e risultato, cascata dal valore della produzione all'utile, marginalità, composizione di impieghi e fonti, fasce di valutazione (verde/giallo/rosso) degli indici rispetto alle soglie, Z-Score con le zone di Altman, PFN, flussi del rendiconto, ciclo di cassa, DSCR e scenari di stress. I grafici disegnano solo indicatori già calcolati e tracciati: un indicatore non valutabile non compare, la cascata viene disegnata solo se si chiude esattamente sul risultato di bilancio, i valori esatti restano nelle tabelle. Lo stesso grafico (`IR_Charts` per i dati, `IR_Chart_Render` per il disegno) esce in SVG nel visualizzatore e in PNG ad alta risoluzione nel Word e nel PDF. Il fascicolo di audit resta senza grafici.
 
 ## L'interfaccia
 
+- **Cruscotto di sintesi**: in testa al report, con riquadri animati; ogni valore è cliccabile e apre la traccia del calcolo.
 - **Home**: archivio dei report come schede con anello di avanzamento, creazione rapida dalla testata.
 - **Percorso animato**: i cinque passi sono una linea con un omino che si sposta sul passo corrente e un indicatore di completamento complessivo.
 - **La fabbrica del report**: durante estrazione e stesura ogni documento (o capitolo) è una postazione; l'omino si sposta sulla postazione in lavorazione, i pezzi pronti compaiono con la spunta, con percentuale, tempo trascorso e token usati.
@@ -33,13 +35,13 @@ L'obiettivo principale è l'**affidabilità**: ogni numero del report deve esser
 2. **Documenti** — matrice dei documenti A1…G5 per area, con caricamento per riga (anche trascinando i file) e note dell'intervista al management. A destra, in tempo reale, i capitoli abilitati e quelli obbligatori per la finalità ancora mancanti.
 3. **Capitoli** — preselezione automatica di obbligatori, consigliati e specifici per la Sicilia (§17, §20).
 4. **Dati e KPI** — estrazione, verifica dei dati (conflitti, dati da verificare, correzioni), parametri, calcolo, controlli di quadratura e cruscotto KPI da approvare.
-5. **Report** — stesura, lettura con tracciabilità, rigenerazione del singolo capitolo, download del **report per il cliente** e del **fascicolo di audit interno** in .docx (design system Integra, apribili in Google Docs) e stampa/PDF della versione per il cliente.
+5. **Report** — stesura, lettura con tracciabilità, rigenerazione del singolo capitolo, download del **report per il cliente** e del **fascicolo di audit interno** in .docx (design system Integra, apribili in Google Docs) e del **report per il cliente in PDF**, impaginato sul server (copertina, indice, cruscotto, grafici, intestazione e numeri di pagina) con Dompdf (`GET /reports/{id}/pdf`); resta disponibile anche la stampa dal browser.
 
 L'estrazione e la stesura girano in background sul server: si può chiudere la pagina e tornare più tardi.
 
 ## Installazione
 
-Requisiti: WordPress 6.2+, **PHP 8.1+** con estensioni `zip`, `curl`, `mbstring`, `simplexml`; `upload_max_filesize` e `post_max_size` di almeno 20 MB.
+Requisiti: WordPress 6.2+, **PHP 8.1+** con estensioni `zip`, `curl`, `mbstring`, `simplexml`, `dom` e `gd` con FreeType (grafici in PNG per Word e PDF; senza GD il Word esce senza grafici); `upload_max_filesize` e `post_max_size` di almeno 20 MB.
 
 1. Scarica lo zip del plugin (vedi *Creare lo zip* sotto) e caricalo da **Plugin › Aggiungi nuovo › Carica plugin**, poi attivalo.
 2. Inserisci la chiave API in `wp-config.php` (consigliato rispetto al salvataggio nel database):

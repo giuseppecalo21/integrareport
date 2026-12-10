@@ -1058,7 +1058,8 @@
     const ap = m.appendices;
     const apList = ap ? [['ir-ap-calc', ap.calc], ['ir-ap-data', ap.data], ['ir-ap-cites', ap.cites]].filter(([, x]) => x && x.entries.length) : [];
     const docx = (kind) => `${B.rest}/reports/${r.id}/docx?kind=${kind}&_wpnonce=${encodeURIComponent(B.nonce)}`;
-    const toc = ['<li><a href="#ir-premessa">Premessa metodologica</a></li>',
+    const pdf = `${B.rest}/reports/${r.id}/pdf?_wpnonce=${encodeURIComponent(B.nonce)}`;
+    const toc = [...(m.dashboard ? ['<li><a href="#ir-dashboard">Cruscotto di sintesi</a></li>'] : []), '<li><a href="#ir-premessa">Premessa metodologica</a></li>',
       ...m.sections.map((s) => `<li><a href="#ir-${s.id}">${esc(s.title)}</a>${s.warnings.length ? ` <span class="ir-pill ir-pill-warn" title="Avvisi">${s.warnings.length}</span>` : ''}</li>`),
       '<li><a href="#ir-documentazione">Documentazione esaminata</a></li>',
       ...(m.appendice && m.appendice.length ? ['<li><a href="#ir-appendice">Appendice contabile</a></li>'] : []),
@@ -1093,7 +1094,8 @@
         <div class="ir-toc-actions">
           <a class="ir-btn ir-btn-primary" href="${docx('cliente')}">${I('download')} Report per il cliente (.docx)</a>
           <a class="ir-btn ir-btn-ghost" href="${docx('audit')}">${I('shield')} Fascicolo di audit interno (.docx)</a>
-          <button class="ir-btn ir-btn-ghost" data-a="print">${I('print')} Stampa / PDF del report cliente</button>
+          <a class="ir-btn ir-btn-primary" href="${pdf}">${I('download')} Report per il cliente (PDF)</a>
+          <button class="ir-btn ir-btn-ghost" data-a="print">${I('print')} Stampa dal browser</button>
           <button class="ir-btn ir-btn-ghost" data-a="write" ${jobActive() ? 'disabled' : ''}>${I('refresh')} Rigenera tutto</button>
         </div>
         <p class="ir-muted">Il fascicolo di audit (checklist, controlli di quadratura, tracciabilità di ogni numero, citazioni) resta allo studio. I file Word si aprono anche in Google Docs.</p>
@@ -1112,6 +1114,7 @@
           <div>${esc(m.meta.forma)}${m.meta.piva ? '  │  P.IVA ' + esc(m.meta.piva) : ''}</div>
           <div class="ir-cover-d">${esc(m.meta.data)}</div><div class="ir-cover-p">Periodo di riferimento: ${esc(m.meta.periodo)}</div><div>Finalità: ${esc(m.meta.finalita)}</div>
         </div></div>
+        ${m.dashboard ? renderDashboard(m.dashboard) : ''}
         <section id="ir-premessa" class="ir-doc-sec"><h1>Premessa metodologica</h1>${renderBlocks(m.premessa)}</section>
         ${sections}
         <section id="ir-documentazione" class="ir-doc-sec"><h1>Documentazione esaminata e perimetro dell'analisi</h1>${renderBlocks(m.documentazione || [])}</section>
@@ -1160,10 +1163,31 @@
         case 'p': return `<p>${renderInline(b.inline, sec)}</p>`;
         case 'ul': return `<ul>${b.items.map((i) => `<li>${renderInline(i, sec)}</li>`).join('')}</ul>`;
         case 'ol': return `<ol>${b.items.map((i) => `<li>${renderInline(i, sec)}</li>`).join('')}</ol>`;
-        case 'table': return sec && sec.tables[b.id] ? renderTable(sec.tables[b.id]) : '';
+        case 'table': return sec && sec.tables[b.id] ? renderTable(sec.tables[b.id]) + ((sec.charts && sec.charts[b.id]) || []).map(renderChart).join('') : '';
         default: return '';
       }
     }).join('');
+  }
+
+  // Grafici: SVG disegnati dal server con gli stessi indicatori delle tabelle (identici a Word e PDF).
+  function renderChart(c) {
+    return `<figure class="ir-chart"><figcaption><strong>${esc(c.title)}</strong>${c.subtitle ? `<span>${esc(c.subtitle)}</span>` : ''}</figcaption><div class="ir-chart-svg">${c.svg}</div>${c.note ? `<div class="ir-notes"><div>${esc(c.note)}</div></div>` : ''}</figure>`;
+  }
+
+  /** Cruscotto di sintesi: riquadri cliccabili (tracciabilità), esiti degli indicatori, andamento. */
+  function renderDashboard(d) {
+    const lvl = { good: 'good', warn: 'warn', bad: 'bad' };
+    const tiles = d.tiles.map((t) => `<div class="ir-tile ${t.level ? 'lv-' + lvl[t.level] : ''}">
+        <div class="ir-tile-l">${esc(t.label)}</div>
+        <div class="ir-tile-v"><a href="#" class="ir-ref" data-a="trace" data-ref="${esc(t.ref)}" title="Apri la traccia del calcolo">${esc(t.value)}</a></div>
+        ${t.sub ? `<div class="ir-tile-s">${esc(t.sub)}</div>` : ''}
+        ${t.level ? `<div class="ir-tile-e"><i></i>${esc(t.level_text)}</div>` : ''}
+      </div>`).join('');
+    const att = d.attention.slice(0, 9).map((a) => `<li>${esc(a.label)}: <a href="#" class="ir-ref" data-a="trace" data-ref="${esc(a.ref)}"><b>${esc(a.value)}</b></a></li>`).join('');
+    const outcome = d.outcome ? `<div class="ir-dash-split"><figure class="ir-chart"><figcaption><strong>${esc(d.outcome.title)}</strong><span>${esc(d.outcome.subtitle)}</span></figcaption><div class="ir-chart-svg">${d.outcome.svg}</div></figure>
+        <div class="ir-dash-att"><h3>Indicatori da tenere sotto osservazione</h3>${att ? `<ul>${att}</ul>` : '<p>Nessun indicatore sotto la soglia di attenzione.</p>'}</div></div>` : '';
+    return `<section id="ir-dashboard" class="ir-doc-sec ir-dash"><h1>${esc(d.title)}</h1><p class="ir-dash-lead">${esc(d.subtitle)}</p>
+      <div class="ir-tiles">${tiles}</div>${outcome}${d.charts.map(renderChart).join('')}<div class="ir-notes"><div>${esc(d.note)}</div></div></section>`;
   }
 
   function renderTable(t) {

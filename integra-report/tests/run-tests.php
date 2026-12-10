@@ -276,6 +276,9 @@ $read = function (string $kind) use ($state): array {
     $zip->open($path);
     $ok = true;
     for ($i = 0; $i < $zip->numFiles; $i++) {
+        if (str_starts_with($zip->getNameIndex($i), 'word/media/')) {
+            continue; // immagini dei grafici
+        }
         $dom = new DOMDocument();
         if (!@$dom->loadXML($zip->getFromIndex($i))) {
             $ok = false;
@@ -301,6 +304,51 @@ check('fascicolo di audit: ogni collegamento interno ha la sua voce di tracciabi
 check('quadro normativo di lavoro privo di istruzioni operative e disclaimer', !str_contains(IR_Context::norm_reference(), 'DISCLAIMER') && !str_contains(IR_Context::norm_reference(), 'Quando produci') && str_contains(IR_Context::norm_reference(), 'ZES UNICA'));
 $dims = IR_Context::dimension_refs($calc);
 check('dati dimensionali (ricavi, attivo, patrimonio netto) disponibili per ogni capitolo', in_array('K:RICAVI@2024', $dims, true) && in_array('V:SP_TOT_ATT@2024', $dims, true) && in_array('K:PN@2024', $dims, true));
+
+echo "Grafici, cruscotto e PDF\n";
+$charts = new IR_Charts($state, $calc);
+$dash = $charts->dashboard();
+check('cruscotto: riquadri con i numeri chiave tratti dai nodi calcolati', $dash && count($dash['tiles']) >= 6 && $dash['tiles'][0]['ref'] === 'K:RICAVI@2024' && array_sum($dash['counts']) > 0);
+$wf = array_values(array_filter($charts->for_table('ce_va'), fn($c) => $c['id'] === 'waterfall_ce'))[0] ?? null;
+check('cascata del Conto Economico: si chiude esattamente sul risultato di bilancio', $wf && end($wf['steps'])['value'] == $calc['nodes']['UTILE@2024']['value']);
+$cnv = $calc;
+$cnv['nodes']['EBITDA@2024']['value'] = null;
+$cnv['nodes']['EBITDA@2023']['value'] = null;
+$trend = array_values(array_filter((new IR_Charts($state, $cnv))->for_table('ce_va'), fn($c) => $c['id'] === 'trend_ce'))[0] ?? null;
+check('indicatore non valutabile: non viene disegnato né stimato', $trend && !in_array('EBITDA', array_column($trend['series'], 'name'), true) && !array_filter((new IR_Charts($state, $cnv))->for_table('ce_va'), fn($c) => $c['id'] === 'waterfall_ce'));
+$svg = IR_Chart_Render::svg($wf, $wf['title']);
+$dom = new DOMDocument();
+check('grafico SVG ben formato', @$dom->loadXML($svg) && str_contains($svg, '<rect'));
+$png = IR_Chart_Render::png($wf, 2);
+check('grafico PNG generato (GD)', $png && str_starts_with($png['data'], "\x89PNG") && $png['w'] > 600);
+check('modello: grafici collegati alle tabelle dei capitoli e cruscotto presente', !empty($model['dashboard']) && !empty(array_filter(array_column($model['sections'], 'charts'))));
+$path = (new IR_Docx($state, 'cliente'))->build();
+$zip = new ZipArchive();
+$zip->open($path);
+$media = 0;
+for ($i = 0; $i < $zip->numFiles; $i++) {
+    $media += str_starts_with($zip->getNameIndex($i), 'word/media/') ? 1 : 0;
+}
+$rels = $zip->getFromName('word/_rels/document.xml.rels');
+$docXml = $zip->getFromName('word/document.xml');
+$zip->close();
+@unlink($path);
+preg_match_all('/r:embed="([^"]+)"/', $docXml, $emb);
+check('Word: grafici incorporati come immagini, ogni immagine ha la sua relazione', $media >= 5 && count($emb[1]) === $media && !array_filter($emb[1], fn($id) => !str_contains($rels, 'Id="' . $id . '"')));
+check('Word: cruscotto di sintesi in apertura', str_contains($docXml, 'Cruscotto di sintesi') && strpos($docXml, 'Cruscotto di sintesi') < strpos($docXml, 'Premessa metodologica</w:t></w:r></w:p><w:p><w:pPr><w:jc'));
+[$okCh] = $read('audit');
+check('fascicolo di audit: nessun grafico (resta un documento di controllo)', $okCh);
+if (is_file(IR_DIR . 'vendor/autoload.php')) {
+    require_once IR_DIR . 'vendor/autoload.php';
+    require_once IR_DIR . 'includes/class-ir-pdf.php';
+    $pdfObj = new IR_Pdf($state);
+    $html = $pdfObj->html();
+    $pdfLeaks = array_filter(['bilancio2024.pdf', 'operatore_wp', 'Tester', 'Riferimento normativo interno', 'DISCLAIMER OBBLIGATORIO', 'Checklist delle operazioni', 'vecchio titolo'], fn($t) => str_contains($html, $t));
+    check('PDF: nessun nome di file, utente o materiale interno', !$pdfLeaks, implode(', ', $pdfLeaks));
+    $bin = $pdfObj->render();
+    file_put_contents(sys_get_temp_dir() . '/ir-test-report.pdf', $bin);
+    check('PDF generato sul server con copertina, cruscotto e grafici', str_starts_with($bin, '%PDF-') && strlen($bin) > 50000 && substr_count($html, 'data:image/png') >= 5);
+}
 
 echo "Contesto globale e stesura dei capitoli\n";
 IR_Claude::$reply = json_encode([
