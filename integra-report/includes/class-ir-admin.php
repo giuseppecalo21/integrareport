@@ -31,6 +31,7 @@ final class IR_Admin
         register_setting('ir_settings', 'ir_effort_write', ['type' => 'string', 'sanitize_callback' => fn($v) => isset(IR_Claude::EFFORTS[$v]) ? $v : 'high', 'default' => 'high']);
         register_setting('ir_settings', 'ir_studio', $text);
         register_setting('ir_settings', 'ir_sito', $text);
+        register_setting('ir_settings', 'ir_logo', ['type' => 'string', 'sanitize_callback' => fn($v) => esc_url_raw(trim((string) $v))]);
         register_setting('ir_settings', 'ir_consulente', ['type' => 'string', 'sanitize_callback' => 'sanitize_textarea_field']);
         register_setting('ir_settings', 'ir_max_mb', ['type' => 'integer', 'sanitize_callback' => fn($v) => max(1, min(30, (int) $v)), 'default' => 20]);
         register_setting('ir_settings', 'ir_params_override', ['type' => 'string', 'sanitize_callback' => [self::class, 'sanitize_params']]);
@@ -243,6 +244,10 @@ final class IR_Admin
                 <h2>Dati dello studio (copertina, piè di pagina, firma)</h2>
                 <table class="form-table" role="presentation">
                     <tr><th scope="row"><label for="ir_studio">Nome dello studio</label></th><td><input type="text" id="ir_studio" name="ir_studio" class="regular-text" value="<?php echo esc_attr((string) get_option('ir_studio', 'Integra')); ?>"></td></tr>
+                    <tr><th scope="row"><label for="ir_logo">Logo dello studio</label></th><td>
+                        <input type="url" id="ir_logo" name="ir_logo" class="large-text code" value="<?php echo esc_attr((string) get_option('ir_logo', '')); ?>" placeholder="https://…/wp-content/uploads/logo-studio.png">
+                        <p class="description">Indirizzo di un'immagine PNG o JPG caricata nella Libreria media (Media › Aggiungi nuovo, poi «Copia URL»). Compare in copertina nel report, nella stampa e nel file Word; meglio un logo orizzontale su sfondo trasparente o bianco.</p>
+                    </td></tr>
                     <tr><th scope="row"><label for="ir_sito">Sito web</label></th><td><input type="text" id="ir_sito" name="ir_sito" class="regular-text" value="<?php echo esc_attr((string) get_option('ir_sito', '')); ?>"></td></tr>
                     <tr><th scope="row"><label for="ir_consulente">Firma / qualifica del consulente</label></th><td><textarea id="ir_consulente" name="ir_consulente" rows="3" class="large-text"><?php echo esc_textarea((string) get_option('ir_consulente', '')); ?></textarea></td></tr>
                 </table>

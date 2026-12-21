@@ -1192,12 +1192,24 @@
         ${ctxBox}
         ${m.meta.perimetro_parziale ? `<div class="ir-alert ir-alert-warn">Il report non contiene tutte le analisi previste dalla finalità «${esc(m.meta.finalita_dichiarata)}»: in copertina la finalità è riportata come perimetro parziale e la premessa elenca le analisi mancanti.</div>` : ''}
         ${allWarn ? `<div class="ir-alert ir-alert-warn">Il testo contiene ${allWarn} avvisi (numeri non collegati a una fonte o riferimenti non validi, evidenziati in giallo/rosso). Verificali prima della consegna.</div>` : ''}
-        <div class="ir-cover"><div class="ir-band"></div><div class="ir-cover-body">
-          <div class="ir-cover-t">R E P O R T</div><div class="ir-cover-s">${esc(m.meta.sottotitolo || 'Analisi Economico-Finanziaria e Strategica')}</div>
-          <div class="ir-cover-l">PREPARATO PER</div><div class="ir-cover-n">${esc(m.meta.ragione_sociale)}</div>
-          <div>${esc(m.meta.forma)}${m.meta.piva ? '  │  P.IVA ' + esc(m.meta.piva) : ''}</div>
-          <div class="ir-cover-d">${esc(m.meta.data)}</div><div class="ir-cover-p">Periodo di riferimento: ${esc(m.meta.periodo)}</div><div>Finalità: ${esc(m.meta.finalita)}</div>
-        </div></div>
+        <div class="ir-cover">
+          <svg class="ir-cv-art" viewBox="0 0 400 400" aria-hidden="true"><circle cx="330" cy="70" r="150" fill="#009fe3" opacity=".08"/><circle cx="380" cy="10" r="90" fill="#009fe3" opacity=".10"/><circle cx="250" cy="120" r="34" fill="#00c2ff" opacity=".12"/></svg>
+          <div class="ir-band"></div>
+          <div class="ir-cover-body">
+            <div class="ir-cv-top">${m.meta.logo ? `<img class="ir-cv-logo" src="${esc(m.meta.logo)}" alt="${esc(m.meta.studio)}">` : `<span class="ir-cv-studio">${esc(m.meta.studio)}</span>`}<span class="ir-cv-conf">Documento riservato</span></div>
+            <div class="ir-cv-kicker">${esc((m.meta.sottotitolo || 'Analisi Economico-Finanziaria e Strategica').toUpperCase())}</div>
+            <div class="ir-cv-for">Preparato per</div>
+            <div class="ir-cv-name">${esc(m.meta.ragione_sociale)}</div>
+            <div class="ir-cv-meta">${esc(m.meta.forma)}${m.meta.piva ? ' · P.IVA ' + esc(m.meta.piva) : ''} · ${esc(m.meta.periodo.charAt(0).toUpperCase() + m.meta.periodo.slice(1))}</div>
+            ${(m.meta.cover_kpis || []).length ? `<div class="ir-cv-kpis">${m.meta.cover_kpis.map((k) => `<div class="ir-cv-kpi"><span>${esc(k.label)}</span><b>${esc(k.value)}</b><small>${esc(k.note)}</small></div>`).join('')}</div>` : ''}
+            ${m.meta.cover_summary && m.meta.cover_summary.year ? `<div class="ir-cv-sum"><span class="ir-cv-sum-t">Gli indicatori dell'esercizio ${esc(m.meta.cover_summary.year)} in sintesi</span>
+              <span class="ir-cv-chip good"><i>✓</i>${m.meta.cover_summary.good} adeguati</span><span class="ir-cv-chip warn"><i>!</i>${m.meta.cover_summary.warn} da tenere d'occhio</span><span class="ir-cv-chip bad"><i>✕</i>${m.meta.cover_summary.bad} critici</span></div>` : ''}
+            <div class="ir-cv-foot">
+              <div><strong>${esc(m.meta.data)}</strong><br>Finalità: ${esc(m.meta.finalita)}</div>
+              <div class="ir-cv-sign">${esc(m.meta.studio)}${m.meta.sito ? ' · ' + esc(m.meta.sito) : ''}${m.meta.consulente ? `<br>${esc(m.meta.consulente).replace(/\n/g, '<br>')}` : ''}</div>
+            </div>
+          </div>
+        </div>
         ${dash.length ? `<section id="ir-cruscotto" class="ir-doc-sec ir-dashboard"><h1>Cruscotto di sintesi</h1><p class="ir-dash-intro">${esc(m.meta.ragione_sociale)} in sintesi: i numeri, gli andamenti e i giudizi principali dell'analisi, calcolati sui dati riportati nel documento.</p>${dash.map(chartFig).join('')}</section>` : ''}
         <section id="ir-premessa" class="ir-doc-sec"><h1>Premessa metodologica</h1>${renderBlocks(m.premessa)}</section>
         ${sections}

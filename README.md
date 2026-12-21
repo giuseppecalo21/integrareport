@@ -108,6 +108,7 @@ Ogni report si apre con un **cruscotto di sintesi**: i numeri chiave dell'ultimo
 - I grafici usano **solo valori già calcolati dal motore**: nessun numero nuovo; se un indicatore non è valutabile, il grafico non compare.
 - Sono disegnati in SVG dal server (classe `IR_Charts`) con regole fisse: una sola scala per grafico, palette categoriale validata per il daltonismo (al massimo tre serie insieme), colori di stato sempre accompagnati da icona e testo, etichette selettive.
 - Nel **file Word** i grafici sono immagini: al download il browser converte gli stessi SVG in PNG ad alta risoluzione e li invia al server (`POST /reports/{id}/charts`), legate all'impronta del disegno. Nella **stampa / PDF** sono gli stessi SVG.
+- **Copertina**: logo dello studio (Impostazioni › Logo dello studio, un PNG o JPG della Libreria media), tipo di report, nome dell'azienda in grande, tre numeri chiave dell'ultimo esercizio (ricavi con variazione, EBITDA margin, rating interno o utile) e il giudizio sintetico sugli indicatori (adeguati, da tenere d'occhio, critici, con icona e testo); data, studio e firma del consulente a piè di pagina. Stessa copertina a schermo, in stampa/PDF e nel Word.
 - Finalità **G — Check-up economico-finanziario da banca dati**: capitoli scelti per i dati delle schede A7/A8, copertina "Check-up Economico-Finanziario", premessa che dichiara fonti, data della consultazione e controlli di quadratura, e un paragrafo sugli approfondimenti possibili con la documentazione interna.
 
 ## Parametri normativi

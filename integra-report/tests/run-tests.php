@@ -542,5 +542,18 @@ $zD->close();
 @unlink($pathD);
 check('Word: cruscotto con l\'immagine del grafico, relazione e tipo di contenuto corretti', $okD);
 
+
+echo "Copertina\n";
+$ck = IR_Document::cover_kpis($k8);
+check('copertina: tre numeri chiave dal motore (ricavi con variazione, EBITDA margin, rating)', array_column($ck, 'label') === ['Ricavi', 'EBITDA margin', 'Rating interno'] && $ck[0]['value'] === '3,67 mln €' && str_contains($ck[0]['note'], '+6,8% sul 2023') && $ck[2]['value'] === 'A');
+$cs = IR_Document::cover_summary($k8);
+check('copertina: giudizio sintetico sugli indicatori dell\'ultimo esercizio', $cs['year'] === '2024' && $cs['good'] + $cs['warn'] + $cs['bad'] >= 3 && $cs['warn'] >= 1);
+check('copertina: senza logo valido nessun indirizzo esposto', IR_Document::logo_url() === '');
+$GLOBALS['opts']['ir_logo'] = 'https://esempio.it/wp-content/uploads/logo.png';
+check('copertina: logo accettato solo se PNG o JPG da indirizzo web', IR_Document::logo_url() === 'https://esempio.it/wp-content/uploads/logo.png');
+$GLOBALS['opts']['ir_logo'] = 'javascript:alert(1)';
+check('copertina: indirizzo del logo non valido scartato', IR_Document::logo_url() === '');
+unset($GLOBALS['opts']['ir_logo']);
+
 echo "\n$ok superati, $fail falliti\n";
 exit($fail ? 1 : 0);

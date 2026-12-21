@@ -409,6 +409,9 @@ final class IR_Document
             'finalita_dichiarata' => $finTxt,
             'perimetro_parziale' => (bool) ($missing && $present),
             'sottotitolo' => !empty($finDef['checkup']) ? 'Check-up Economico-Finanziario' : 'Analisi Economico-Finanziaria e Strategica',
+            'cover_kpis' => self::cover_kpis($calc),
+            'cover_summary' => self::cover_summary($calc),
+            'logo' => self::logo_url(),
             'studio' => (string) get_option('ir_studio', 'Integra'),
             'sito' => (string) get_option('ir_sito', ''),
             'consulente' => (string) get_option('ir_consulente', ''),
@@ -467,6 +470,71 @@ final class IR_Document
             'disclaimer' => self::disclaimer($state),
             'appendices' => self::appendices($state, $sections),
         ];
+    }
+
+    /**
+     * Tre numeri chiave per la copertina, presi dal motore di calcolo: ricavi (con variazione),
+     * EBITDA margin e rating interno (o utile, se il rating non è calcolabile).
+     * @return array<int, array{label:string, value:string, note:string}>
+     */
+    public static function cover_kpis(array $calc): array
+    {
+        $last = $calc['periods']['last'] ?? null;
+        $years = $calc['periods']['annual'] ?? [];
+        if (!$last) {
+            return [];
+        }
+        $v = static fn(string $k, string $p) => is_numeric($calc['nodes']["$k@$p"]['value'] ?? null) ? (float) $calc['nodes']["$k@$p"]['value'] : null;
+        $eur = static function (float $x): string {
+            $a = abs($x);
+            $s = $x < 0 ? '−' : '';
+            return $a >= 1e6 ? $s . IR_Format::num($a / 1e6, 2) . ' mln €' : ($a >= 1e3 ? $s . IR_Format::num($a / 1e3, 0) . ' mila €' : $s . IR_Format::num($a, 0) . ' €');
+        };
+        $prev = count($years) > 1 ? (string) $years[count($years) - 2] : null;
+        $out = [];
+        if (($r = $v('RICAVI', $last)) !== null) {
+            $note = "Esercizio {$last}";
+            if ($prev && ($rp = $v('RICAVI', $prev)) !== null && $rp > 0) {
+                $d = ($r - $rp) / $rp * 100;
+                $note .= ' · ' . ($d >= 0 ? '+' : '−') . IR_Format::num(abs($d), 1) . "% sul {$prev}";
+            }
+            $out[] = ['label' => 'Ricavi', 'value' => $eur($r), 'note' => $note];
+        }
+        if (($m = $v('EBITDA_M', $last)) !== null) {
+            $out[] = ['label' => 'EBITDA margin', 'value' => IR_Format::num($m, 1) . '%', 'note' => "Esercizio {$last}"];
+        }
+        $scale = IR_Params::get()['rating']['scala'] ?? [];
+        if (($rt = $v('RATING', $last)) !== null && isset($scale[(int) round($rt)])) {
+            $out[] = ['label' => 'Rating interno', 'value' => (string) $scale[(int) round($rt)], 'note' => 'Scala da AAA a D · esercizio ' . $last];
+        } elseif (($u = $v('UTILE', $last)) !== null) {
+            $out[] = ['label' => 'Utile netto', 'value' => $eur($u), 'note' => "Esercizio {$last}"];
+        }
+        return array_slice($out, 0, 3);
+    }
+
+    /**
+     * Giudizio sintetico per la copertina: quanti indicatori dell'ultimo esercizio il motore giudica
+     * adeguati, da tenere sotto osservazione o critici (stesse soglie della pagella del cruscotto).
+     */
+    public static function cover_summary(array $calc): array
+    {
+        $last = $calc['periods']['last'] ?? null;
+        $out = ['good' => 0, 'warn' => 0, 'bad' => 0];
+        foreach (['EBITDA_M', 'ROS', 'ROE', 'ROA', 'CR', 'QR', 'AUTONOMIA', 'MS_SECONDARIO', 'COPERTURA_OF', 'PFN_EBITDA', 'ZSCORE', 'DSO'] as $k) {
+            $n = $calc['nodes']["$k@$last"] ?? null;
+            $lv = $n['eval']['level'] ?? null;
+            if ($n && is_numeric($n['value']) && isset($out[$lv])) {
+                $out[$lv]++;
+            }
+        }
+        return array_sum($out) >= 3 ? $out + ['year' => (string) $last] : [];
+    }
+
+    /** Logo dello studio (indirizzo dalla Libreria media), se impostato. */
+    public static function logo_url(): string
+    {
+        $u = trim((string) get_option('ir_logo', ''));
+        return preg_match('#^https?://#', $u) && preg_match('/\.(png|jpe?g)(\?.*)?$/i', $u) ? $u : '';
     }
 
     /** Inserisce ogni grafico subito dopo la tabella a cui si riferisce, altrimenti in fondo al capitolo. */

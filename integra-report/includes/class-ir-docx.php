@@ -300,15 +300,36 @@ final class IR_Docx
         if (!empty($c['subtitle'])) {
             $x .= $this->para($this->run((string) $c['subtitle']), ['style' => 'IrSmall', 'keep' => true]);
         }
-        $x .= '<w:p><w:pPr><w:jc w:val="center"/><w:spacing w:before="60" w:after="240"/></w:pPr><w:r><w:drawing>'
-            . '<wp:inline distT="0" distB="0" distL="0" distR="0"><wp:extent cx="' . $cx . '" cy="' . $cy . '"/><wp:docPr id="' . (5000 + $n) . '" name="Grafico ' . $n . '" descr="' . $title . '"/>'
+        $x .= '<w:p><w:pPr><w:jc w:val="center"/><w:spacing w:before="60" w:after="240"/></w:pPr><w:r>' . $this->drawing($rid, $n, $cx, $cy, $title) . '</w:r></w:p>';
+        return $x;
+    }
+
+    /** Immagine in linea (grafico o logo) già registrata tra le relazioni del documento. */
+    private function drawing(string $rid, int $n, int $cx, int $cy, string $descr): string
+    {
+        return '<w:drawing><wp:inline distT="0" distB="0" distL="0" distR="0"><wp:extent cx="' . $cx . '" cy="' . $cy . '"/><wp:docPr id="' . (5000 + $n) . '" name="Immagine ' . $n . '" descr="' . $descr . '"/>'
             . '<wp:cNvGraphicFramePr><a:graphicFrameLocks noChangeAspect="1"/></wp:cNvGraphicFramePr>'
             . '<a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:pic>'
-            . '<pic:nvPicPr><pic:cNvPr id="' . (5000 + $n) . '" name="grafico' . $n . '.png" descr="' . $title . '"/><pic:cNvPicPr/></pic:nvPicPr>'
+            . '<pic:nvPicPr><pic:cNvPr id="' . (5000 + $n) . '" name="immagine' . $n . '" descr="' . $descr . '"/><pic:cNvPicPr/></pic:nvPicPr>'
             . '<pic:blipFill><a:blip r:embed="' . $rid . '"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill>'
             . '<pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="' . $cx . '" cy="' . $cy . '"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr>'
-            . '</pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r></w:p>';
-        return $x;
+            . '</pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing>';
+    }
+
+    /** Logo dello studio come file locale (Libreria media), con le sue dimensioni; null se non disponibile. */
+    private function logo(): ?array
+    {
+        $url = IR_Document::logo_url();
+        if ($url === '' || !function_exists('attachment_url_to_postid') || !function_exists('get_attached_file')) {
+            return null;
+        }
+        $aid = (int) attachment_url_to_postid($url);
+        $path = $aid ? (string) get_attached_file($aid) : '';
+        $info = $path !== '' && is_file($path) ? @getimagesize($path) : false;
+        if (!$info || !in_array($info[2], [IMAGETYPE_PNG, IMAGETYPE_JPEG], true)) {
+            return null;
+        }
+        return ['path' => $path, 'w' => (int) $info[0], 'h' => (int) $info[1], 'ext' => $info[2] === IMAGETYPE_PNG ? 'png' : 'jpg'];
     }
 
     private int $numCounter = 1;
@@ -383,15 +404,7 @@ final class IR_Docx
             $right .= $this->para($this->run('Validazione dei dati e tracciabilità dei calcoli', ['color' => self::BLUE, 'sz' => 24]), ['spacing' => [0, 600]]);
             $right .= $this->para($this->run('REPORT DI RIFERIMENTO', ['b' => true, 'color' => self::GRAY, 'sz' => 22]), ['spacing' => [0, 80]]);
         } else {
-            $right .= $this->para($this->run('R E P O R T', ['b' => true, 'color' => self::GRAY, 'sz' => 72]), ['spacing' => [0, 120]]);
-            if (($m['sottotitolo'] ?? '') === 'Check-up Economico-Finanziario') {
-                $right .= $this->para($this->run('Check-up', ['color' => self::BLUE, 'sz' => 28]), ['spacing' => [0, 40]]);
-                $right .= $this->para($this->run('Economico-Finanziario', ['color' => self::BLUE, 'sz' => 28]), ['spacing' => [0, 600]]);
-            } else {
-                $right .= $this->para($this->run('Analisi Economico-Finanziaria', ['color' => self::BLUE, 'sz' => 28]), ['spacing' => [0, 40]]);
-                $right .= $this->para($this->run('e Strategica', ['color' => self::BLUE, 'sz' => 28]), ['spacing' => [0, 600]]);
-            }
-            $right .= $this->para($this->run('PREPARATO PER', ['b' => true, 'color' => self::GRAY, 'sz' => 22]), ['spacing' => [0, 80]]);
+            return $this->cover_cliente($m);
         }
         $right .= $this->para($this->run($m['ragione_sociale'] ?: '—', ['b' => true, 'color' => self::GRAY, 'sz' => 36]), ['spacing' => [0, 80]]);
         $right .= $this->para($this->run($m['forma'] . ($m['piva'] ? '  │  P.IVA ' . $m['piva'] : ''), ['color' => self::GRAY, 'sz' => 22]), ['spacing' => [0, 600]]);
@@ -410,6 +423,71 @@ final class IR_Docx
             . '<w:tc><w:tcPr><w:tcW w:w="10806" w:type="dxa"/>' . $none . '<w:tcMar><w:top w:w="4320" w:type="dxa"/><w:left w:w="720" w:type="dxa"/><w:right w:w="720" w:type="dxa"/></w:tcMar></w:tcPr>' . $right . '</w:tc>'
             . '</w:tr></w:tbl>';
 
+        $sect = '<w:sectPr><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="0" w:right="0" w:bottom="0" w:left="0" w:header="0" w:footer="0" w:gutter="0"/></w:sectPr>';
+        return $tbl . $this->para('', ['sect' => $sect, 'spacing' => [0, 0], 'rpr' => '<w:sz w:val="2"/>']);
+    }
+
+    /** Copertina del report per il cliente: logo, tipo di report, azienda, tre numeri chiave, firma. */
+    private function cover_cliente(array $m): string
+    {
+        $none = '<w:tcBorders><w:top w:val="nil"/><w:left w:val="nil"/><w:bottom w:val="nil"/><w:right w:val="nil"/></w:tcBorders>';
+        $r = '';
+        $logo = $this->logo();
+        if ($logo) {
+            $n = count($this->images) + 1;
+            $rid = 'rIdImg' . $n;
+            $this->images[$rid] = [$logo['path'], "logo.{$logo['ext']}"];
+            $cy = 500000; // circa 1,4 cm di altezza
+            $cx = (int) min(2300000, round($cy * $logo['w'] / max(1, $logo['h'])));
+            $cy = (int) round($cx * $logo['h'] / max(1, $logo['w']));
+            $r .= '<w:p><w:pPr><w:spacing w:before="0" w:after="1500"/></w:pPr><w:r>' . $this->drawing($rid, $n, $cx, $cy, self::x($m['studio'])) . '</w:r></w:p>';
+        } else {
+            $r .= $this->para($this->run($m['studio'] ?: ' ', ['b' => true, 'color' => self::GRAY, 'sz' => 32]), ['spacing' => [0, 1500]]);
+        }
+        $r .= $this->para($this->run(mb_strtoupper($m['sottotitolo'] ?? 'Analisi Economico-Finanziaria e Strategica'), ['b' => true, 'color' => self::BLUE, 'sz' => 24]), ['spacing' => [0, 360]]);
+        $r .= $this->para($this->run('PREPARATO PER', ['color' => '9A9A9A', 'sz' => 18]), ['spacing' => [0, 60]]);
+        $r .= $this->para($this->run($m['ragione_sociale'] ?: '—', ['b' => true, 'color' => '1B2747', 'sz' => 60]), ['spacing' => [0, 120]]);
+        $r .= $this->para($this->run($m['forma'] . ($m['piva'] ? '  ·  P.IVA ' . $m['piva'] : '') . '  ·  ' . mb_strtoupper(mb_substr($m['periodo'], 0, 1)) . mb_substr($m['periodo'], 1), ['color' => self::GRAY, 'sz' => 22]), ['spacing' => [0, 600]]);
+        $kpis = $m['cover_kpis'] ?? [];
+        if ($kpis) {
+            $w = (int) floor(9200 / count($kpis));
+            $cells = '';
+            foreach ($kpis as $k) {
+                $inner = $this->para($this->run($k['label'], ['color' => '4F6B7A', 'sz' => 18]), ['spacing' => [0, 40]])
+                    . $this->para($this->run($k['value'], ['b' => true, 'color' => '1B2747', 'sz' => 44]), ['spacing' => [0, 40]])
+                    . $this->para($this->run($k['note'], ['color' => '6A7F8A', 'sz' => 16]), ['spacing' => [0, 0]]);
+                $cells .= '<w:tc><w:tcPr><w:tcW w:w="' . $w . '" w:type="dxa"/><w:tcBorders><w:top w:val="single" w:sz="4" w:color="FFFFFF"/><w:left w:val="single" w:sz="18" w:color="FFFFFF"/><w:bottom w:val="single" w:sz="4" w:color="FFFFFF"/><w:right w:val="single" w:sz="18" w:color="FFFFFF"/></w:tcBorders><w:shd w:val="clear" w:color="auto" w:fill="EEF8FD"/><w:tcMar><w:top w:w="200" w:type="dxa"/><w:left w:w="220" w:type="dxa"/><w:bottom w:w="200" w:type="dxa"/><w:right w:w="160" w:type="dxa"/></w:tcMar></w:tcPr>' . $inner . '</w:tc>';
+            }
+            $r .= '<w:tbl><w:tblPr><w:tblW w:w="' . ($w * count($kpis)) . '" w:type="dxa"/><w:tblLayout w:type="fixed"/></w:tblPr><w:tblGrid>' . str_repeat('<w:gridCol w:w="' . $w . '"/>', count($kpis)) . '</w:tblGrid><w:tr>' . $cells . '</w:tr></w:tbl>';
+            $r .= $this->para('', ['spacing' => [0, 500]]);
+            $sum = $m['cover_summary'] ?? [];
+            if (!empty($sum['year'])) {
+                $r .= $this->para($this->run("GLI INDICATORI DELL'ESERCIZIO {$sum['year']} IN SINTESI", ['color' => '9A9A9A', 'sz' => 18]), ['spacing' => [0, 100]]);
+                $r .= $this->para($this->run('✓ ', ['b' => true, 'color' => '0AAC23', 'sz' => 24]) . $this->run($sum['good'] . ' adeguati      ', ['b' => true, 'color' => '191919', 'sz' => 22])
+                    . $this->run('! ', ['b' => true, 'color' => 'C98A00', 'sz' => 24]) . $this->run($sum['warn'] . " da tenere d'occhio      ", ['b' => true, 'color' => '191919', 'sz' => 22])
+                    . $this->run('✕ ', ['b' => true, 'color' => 'DC3C3D', 'sz' => 24]) . $this->run($sum['bad'] . ' critici', ['b' => true, 'color' => '191919', 'sz' => 22]), ['spacing' => [0, 900]]);
+            } else {
+                $r .= $this->para('', ['spacing' => [0, 900]]);
+            }
+        } else {
+            $r .= $this->para('', ['spacing' => [0, 2400]]);
+        }
+        $r .= $this->para($this->run($m['data'], ['b' => true, 'color' => self::GRAY, 'sz' => 20]), ['spacing' => [0, 40]]);
+        $r .= $this->para($this->run('Finalità: ' . $m['finalita'], ['color' => self::GRAY, 'sz' => 18]), ['spacing' => [0, 300]]);
+        $r .= $this->para($this->run(($m['studio'] ?: '') . ($m['sito'] ? '  ·  ' . $m['sito'] : ''), ['b' => true, 'color' => self::GRAY, 'sz' => 18]), ['spacing' => [0, 20]]);
+        foreach (preg_split('/\R/', trim((string) $m['consulente'])) ?: [] as $line) {
+            if (trim($line) !== '') {
+                $r .= $this->para($this->run(trim($line), ['color' => self::GRAY, 'sz' => 18]), ['spacing' => [0, 0]]);
+            }
+        }
+        $r .= $this->para($this->run('Documento riservato — Rev. del ' . $m['data'], ['color' => '9A9A9A', 'sz' => 16]), ['spacing' => [200, 0]]);
+
+        $tbl = '<w:tbl><w:tblPr><w:tblW w:w="11906" w:type="dxa"/><w:tblLayout w:type="fixed"/><w:tblCellMar><w:left w:w="0" w:type="dxa"/><w:right w:w="0" w:type="dxa"/></w:tblCellMar></w:tblPr>'
+            . '<w:tblGrid><w:gridCol w:w="360"/><w:gridCol w:w="11546"/></w:tblGrid>'
+            . '<w:tr><w:trPr><w:trHeight w:val="16200" w:hRule="exact"/></w:trPr>'
+            . '<w:tc><w:tcPr><w:tcW w:w="360" w:type="dxa"/>' . $none . '<w:shd w:val="clear" w:color="auto" w:fill="' . self::BLUE . '"/></w:tcPr><w:p/></w:tc>'
+            . '<w:tc><w:tcPr><w:tcW w:w="11546" w:type="dxa"/>' . $none . '<w:tcMar><w:top w:w="1000" w:type="dxa"/><w:left w:w="1100" w:type="dxa"/><w:right w:w="1100" w:type="dxa"/></w:tcMar></w:tcPr>' . $r . '</w:tc>'
+            . '</w:tr></w:tbl>';
         $sect = '<w:sectPr><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="0" w:right="0" w:bottom="0" w:left="0" w:header="0" w:footer="0" w:gutter="0"/></w:sectPr>';
         return $tbl . $this->para('', ['sect' => $sect, 'spacing' => [0, 0], 'rpr' => '<w:sz w:val="2"/>']);
     }
@@ -722,7 +800,7 @@ final class IR_Docx
     private function content_types(): string
     {
         return '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">'
-            . '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Default Extension="png" ContentType="image/png"/>'
+            . '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Default Extension="png" ContentType="image/png"/><Default Extension="jpg" ContentType="image/jpeg"/>'
             . '<Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/>'
             . '<Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/>'
             . '<Override PartName="/word/numbering.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.numbering+xml"/>'
