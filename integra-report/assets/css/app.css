@@ -719,3 +719,23 @@ body.ir-print .ir-paper { border: 0; padding: 0; box-shadow: none; }
   body.ir-print .ir-band { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
   body.ir-print .ir-tbl th, body.ir-print .ir-tbl td { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 }
+
+/* banca dati imprese (Openapi) */
+.ir-lookup { padding: 20px 26px; }
+.ir-lookup-h { display: flex; gap: 14px; align-items: flex-start; }
+.ir-lookup-h strong { font-size: 15px; color: var(--ink); }
+.ir-lookup-ico { flex: none; width: 40px; height: 40px; border-radius: 14px; display: flex; align-items: center; justify-content: center; background: linear-gradient(135deg, var(--cyan), var(--violet)); color: #fff; }
+.ir-lookup-f { display: flex; flex-wrap: wrap; gap: 10px 14px; align-items: center; margin: 14px 0 4px 54px; }
+.ir-lookup-f input[name="code"] { min-width: 240px; padding: 9px 12px; border: 1.5px solid var(--line); border-radius: 12px; font-size: 14px; letter-spacing: .04em; }
+.ir-lookup-c { display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; cursor: pointer; }
+.ir-lookup-meta { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin: 14px 0 0 54px; font-size: 13px; color: var(--ink2); }
+.ir-lookup .ir-alert, .ir-lookup .ir-actions { margin-left: 54px; }
+.ir-lookup-again { margin-top: 8px; }
+.ir-lookup-t { width: calc(100% - 54px); margin: 12px 0 0 54px; border-collapse: collapse; font-size: 13px; }
+.ir-lookup-t th { text-align: left; font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); padding: 6px 10px; border-bottom: 1px solid var(--line); }
+.ir-lookup-t td { padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+.ir-lookup-t tr.same td { opacity: .55; }
+@media (max-width: 782px) {
+  .ir-lookup-f, .ir-lookup-meta, .ir-lookup .ir-alert, .ir-lookup .ir-actions { margin-left: 0; }
+  .ir-lookup-t { width: 100%; margin-left: 0; }
+}

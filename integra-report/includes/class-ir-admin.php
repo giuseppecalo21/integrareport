@@ -34,6 +34,10 @@ final class IR_Admin
         register_setting('ir_settings', 'ir_consulente', ['type' => 'string', 'sanitize_callback' => 'sanitize_textarea_field']);
         register_setting('ir_settings', 'ir_max_mb', ['type' => 'integer', 'sanitize_callback' => fn($v) => max(1, min(30, (int) $v)), 'default' => 20]);
         register_setting('ir_settings', 'ir_params_override', ['type' => 'string', 'sanitize_callback' => [self::class, 'sanitize_params']]);
+        register_setting('ir_settings', 'ir_openapi_key', ['type' => 'string', 'sanitize_callback' => [self::class, 'sanitize_openapi_key']]);
+        register_setting('ir_settings', 'ir_openapi_endpoint', ['type' => 'string', 'sanitize_callback' => fn($v) => isset(IR_Openapi::ENDPOINTS[$v]) ? $v : 'IT-full', 'default' => 'IT-full']);
+        register_setting('ir_settings', 'ir_openapi_url', ['type' => 'string', 'sanitize_callback' => fn($v) => preg_match('#^https://[^\s/]+#', trim((string) $v)) ? rtrim(esc_url_raw(trim((string) $v)), '/') : IR_Openapi::DEFAULT_URL, 'default' => IR_Openapi::DEFAULT_URL]);
+        register_setting('ir_settings', 'ir_openapi_price', ['type' => 'number', 'sanitize_callback' => fn($v) => max(0, min(100, (float) str_replace(',', '.', (string) $v))), 'default' => 0.30]);
     }
 
     public static function sanitize_key($v): string
@@ -46,6 +50,15 @@ final class IR_Admin
             return '';
         }
         return $v;
+    }
+
+    public static function sanitize_openapi_key($v): string
+    {
+        $v = trim((string) $v);
+        if ($v === '') {
+            return (string) get_option('ir_openapi_key', ''); // campo vuoto = mantieni il token esistente
+        }
+        return $v === '-' ? '' : $v;
     }
 
     public static function sanitize_params($v): string
@@ -81,6 +94,7 @@ final class IR_Admin
             'exts' => IR_Rest::EXTS,
             'maxMb' => (int) get_option('ir_max_mb', 20),
             'hasKey' => IR_Claude::api_key() !== '',
+            'openapi' => ['enabled' => IR_Openapi::configured(), 'service' => IR_Openapi::ENDPOINTS[IR_Openapi::endpoint()], 'price' => IR_Openapi::price(), 'cacheDays' => IR_Claude::cache_days()],
             'model' => self::model_summary(),
             'user' => $u->display_name,
             'settingsUrl' => current_user_can('manage_options') ? admin_url('admin.php?page=integra-report-settings') : '',
@@ -187,6 +201,34 @@ final class IR_Admin
                         <p class="description">Livelli più alti aumentano accuratezza, tempi e costi. Per l'estrazione dei dati si consiglia almeno "Alta".</p>
                     </td></tr>
                     <tr><th scope="row"><label for="ir_max_mb">Dimensione massima file (MB)</label></th><td><input type="number" min="1" max="30" id="ir_max_mb" name="ir_max_mb" value="<?php echo esc_attr((string) get_option('ir_max_mb', 20)); ?>"> <p class="description">Il limite dell'API è di 32 MB per richiesta: non superare 20 MB per i PDF. Verifica anche <code>upload_max_filesize</code> di PHP.</p></td></tr>
+                </table>
+                <h2>Banca dati delle imprese (Openapi)</h2>
+                <p>Facoltativa. Con la partita IVA il plugin compila l'anagrafica del passo 1 e aggiunge al report la scheda A7 (sedi, soci, cariche, dipendenti, gruppo), senza usare l'AI. I documenti ufficiali prevalgono sempre: fatturato e patrimonio netto della banca dati servono solo come controllo del bilancio.</p>
+                <?php $oaConst = defined('INTEGRA_REPORT_OPENAPI_KEY') && INTEGRA_REPORT_OPENAPI_KEY; $oaKey = (string) get_option('ir_openapi_key', ''); ?>
+                <table class="form-table" role="presentation">
+                    <tr><th scope="row"><label for="ir_openapi_key">Token</label></th><td>
+                        <?php if ($oaConst) : ?>
+                            <p><strong>Token definito in wp-config.php</strong> (costante <code>INTEGRA_REPORT_OPENAPI_KEY</code>): ha la precedenza su questo campo.</p>
+                        <?php endif; ?>
+                        <input type="password" id="ir_openapi_key" name="ir_openapi_key" class="regular-text" value="" autocomplete="new-password" placeholder="<?php echo $oaKey ? esc_attr('Token salvato (…' . substr($oaKey, -4) . ') — lascia vuoto per mantenerlo') : 'Token generato nella console Openapi'; ?>">
+                        <p class="description">Il token si genera nella console Openapi e deve essere abilitato al servizio scelto sotto. Consigliato: <code>define('INTEGRA_REPORT_OPENAPI_KEY', '…');</code> in <code>wp-config.php</code>. Per cancellare il token salvato scrivi un trattino (-).</p>
+                    </td></tr>
+                    <tr><th scope="row"><label for="ir_openapi_endpoint">Servizio</label></th><td>
+                        <select id="ir_openapi_endpoint" name="ir_openapi_endpoint">
+                            <?php foreach (IR_Openapi::ENDPOINTS as $k => $l) : ?>
+                                <option value="<?php echo esc_attr($k); ?>" <?php selected(IR_Openapi::endpoint(), $k); ?>><?php echo esc_html($l); ?></option>
+                            <?php endforeach; ?>
+                        </select>
+                        <p class="description">Company Full comprende soci, cariche, dipendenti, sedi e gruppo. Company Advanced costa meno ma restituisce meno informazioni: il plugin usa i campi presenti.</p>
+                    </td></tr>
+                    <tr><th scope="row"><label for="ir_openapi_url">Indirizzo del servizio</label></th><td>
+                        <input type="url" id="ir_openapi_url" name="ir_openapi_url" class="regular-text code" value="<?php echo esc_attr(IR_Openapi::base_url()); ?>">
+                        <p class="description">Predefinito: <code><?php echo esc_html(IR_Openapi::DEFAULT_URL); ?></code>. Per le prove si può indicare l'indirizzo di test riportato nella console Openapi.</p>
+                    </td></tr>
+                    <tr><th scope="row"><label for="ir_openapi_price">Prezzo per consultazione (€, IVA esclusa)</label></th><td>
+                        <input type="number" step="0.001" min="0" id="ir_openapi_price" name="ir_openapi_price" value="<?php echo esc_attr((string) IR_Openapi::price()); ?>">
+                        <p class="description">Serve solo alla stima di spesa del report: indica il prezzo del tuo piano Openapi. Una partita IVA già consultata viene ripresa dalla memoria, senza costi, per i giorni indicati in "Memoria delle estrazioni".</p>
+                    </td></tr>
                 </table>
                 <h2>Dati dello studio (copertina, piè di pagina, firma)</h2>
                 <table class="form-table" role="presentation">

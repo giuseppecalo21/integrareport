@@ -1,0 +1,39 @@
+{
+  "data": {
+    "pec": "ESEMPIO@PEC.EXAMPLE.IT",
+    "publicTenders": [{ "year": "2021", "applied": 41, "won": 42, "value": 13812.52000000000043655745685100555419921875 }],
+    "managers": [
+      { "name": "MARIO", "surname": "ROSSI", "roles": [{ "role": { "code": "AUN", "description": "Managing director" }, "roleStartDate": "2020-09-10T00:00:00" }], "gender": { "code": "M", "description": "Man" }, "taxCode": "RSSMRA80A01H501U", "birthDate": "1980-01-01T00:00:00", "age": 46, "birthTown": "ROMA (RM)", "isLegalRepresentative": true },
+      { "companyName": "ESEMPIO HOLDING SRL", "roles": [{ "role": { "code": "SOU", "description": "Sole owner" }, "roleStartDate": "2022-12-05T00:00:00" }], "taxCode": "01234567897", "isLegalRepresentative": false },
+      { "name": "LUCIA", "surname": "BIANCHI", "roles": [{ "role": { "code": "PP", "description": "Special representative/agent" }, "roleStartDate": "2013-10-17T00:00:00" }], "taxCode": "BNCLCU85M41F205X", "birthDate": "1985-08-01T00:00:00", "isLegalRepresentative": false },
+      { "name": "PAOLO", "surname": "VERDI", "roles": [{ "role": { "code": "XYZ", "description": "Chairman of the board" }, "roleStartDate": "2021-01-01T00:00:00" }], "isLegalRepresentative": false }
+    ],
+    "shareholders": [{ "shareholdersInformation": [{ "taxCode": "01234567897", "companyName": "ESEMPIO HOLDING SRL", "sinceDate": "2022-11-23T00:00:00", "streetName": "VIA ESEMPIO 1" }], "percentShare": 100 }],
+    "productionValue": [{ "code": "IIC124", "value": 4432761 }],
+    "companyDetails": { "vatCode": "12345678903", "taxCode": "12345678903", "lastUpdateDate": "2023-03-08T11:25:08.0331456Z", "cciaa": "RM", "reaCode": "1378273", "companyName": "ESEMPIO SPA", "officeType": { "code": "SSL", "description": "Administrative headquarter and registered office" } },
+    "legalForm": { "legalForm": { "code": "SC", "description": "Joint stock business" }, "detailedLegalForm": { "code": "SR", "description": "Limited liability company/ limited company" } },
+    "companyStatus": { "activityStatus": { "code": "A", "description": "Enable" } },
+    "companyDates": { "registrationDate": "2013-07-19T00:00:00", "startDate": "2013-10-20T00:00:00", "incorporationDate": "2013-07-11T00:00:00" },
+    "address": { "streetName": "VIALE ESEMPIO, 221", "zipCode": "00143", "town": "ROMA", "province": { "code": "RM", "description": "ROMA" }, "region": { "code": "12", "description": "LAZIO" }, "country": { "code": "IT", "description": "Italia" } },
+    "atecoClassification": { "ateco": { "code": "6201", "description": "Production of software not related to editing" }, "secondaryAteco": "6202" },
+    "ecofin": { "balanceSheetDate": "2021-12-31T00:00:00", "turnoverYear": 2021, "turnover": 4432761, "shareCapital": 50000, "netWorth": 563473, "enterpriseSize": { "code": "SMALL", "description": "Small enterprise" } },
+    "employees": { "employeeRange": { "code": "ER4", "description": "11 - 20" }, "employee": 15, "employeeTrend": 7.14 },
+    "employeesStatistic": { "permanentContract": 100, "partialTimeContract": 20, "fullTimeContract": 80, "whiteCollar": 100 },
+    "innovativeSmeAndSu": { "isInnovativeStartUp": false, "isInnovativeSme": false },
+    "mail": { "email": "info@example.com" },
+    "contacts": { "telephoneNumber": "0600000000;" },
+    "webAndSocial": { "website": "www.example.com" },
+    "foreignTrade": { "isImporter": false, "isExporter": false },
+    "corporateGroups": { "belongsToGroup": true, "groupName": "ROSSI", "holdingCompanyName": "MARIO ROSSI", "hasForeignSubsidiaries": false, "hasForeignParents": false },
+    "artisanBusinessRegistry": { "belongsToArtisanBusinessRegistry": false },
+    "soaCertification": { "hasSoaCertification": false },
+    "profitability": { "roe": 83.3 },
+    "allOffices": [
+      { "companyDetails": { "cciaa": "RM", "reaCode": "1378273", "officeType": { "code": "SSL", "description": "Administrative headquarter and registered office" } }, "address": { "streetName": "VIALE ESEMPIO, 221", "zipCode": "00143", "town": "ROMA", "province": { "code": "RM", "description": "ROMA" } } },
+      { "companyDetails": { "cciaa": "CT", "reaCode": "353472", "officeType": { "code": "UL", "description": "Local units" } }, "address": { "streetName": "PIAZZA ESEMPIO, 6", "zipCode": "95100", "town": "CATANIA", "province": { "code": "CT", "description": "CATANIA" }, "region": { "code": "19", "description": "SICILIA" } } }
+    ]
+  },
+  "success": true,
+  "message": "",
+  "error": null
+}

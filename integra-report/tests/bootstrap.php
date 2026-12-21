@@ -1,6 +1,7 @@
 <?php
 define('ABSPATH', sys_get_temp_dir() . '/');
 define('IR_DIR', dirname(__DIR__) . '/');
+define('DAY_IN_SECONDS', 86400);
 $GLOBALS['opts'] = ['ir_studio' => 'Integra Consulting', 'ir_sito' => 'www.integra.example', 'ir_consulente' => 'Dott. Mario Esempio — Dottore Commercialista'];
 function get_option($k, $d = false) { return $GLOBALS['opts'][$k] ?? $d; }
 function wp_json_encode($v, $f = 0) { return json_encode($v, $f); }
@@ -32,4 +33,5 @@ final class IR_Claude extends IR_Claude_Real
         return ['type' => 'document', 'source' => ['type' => 'text', 'mediaType' => 'text/plain', 'data' => 'x'], 'title' => $title ?? $file['name'], 'citations' => ['enabled' => $citations]];
     }
 }
+require IR_DIR . 'includes/class-ir-openapi.php';
 foreach (['catalog','params','format','store','text-converter','extractor','dataset','calculator','context','tables','writer','document','docx'] as $c) require IR_DIR . "includes/class-ir-$c.php";

@@ -388,5 +388,66 @@ check('i capitoli da completare sono esattamente quelli in errore o mancanti', a
 check('un capitolo escluso per mancanza di dati non è un errore', !in_array('S8', array_column($mb['pending'], 'id'), true) && str_contains($txt, 'sezione esclusa per non presentare'));
 file_put_contents(sys_get_temp_dir() . '/ir-test-model.json', json_encode(['ok' => $model, 'bad' => $mb], JSON_UNESCAPED_UNICODE));
 
+
+echo "Banca dati imprese (Openapi)\n";
+check('partita IVA: prefisso IT e spazi tolti, cifra di controllo verificata', IR_Openapi::normalize_code(' IT 123 456 789 03 ') === '12345678903' && IR_Openapi::valid_piva('12485671007') && !IR_Openapi::valid_piva('12345678901'));
+$thrown = false;
+try { IR_Openapi::normalize_code('12345678901'); } catch (RuntimeException $e) { $thrown = str_contains($e->getMessage(), 'cifra di controllo'); }
+check('partita IVA con cifra di controllo errata: rifiutata prima della chiamata a pagamento', $thrown);
+check('codice fiscale di 16 caratteri accettato', IR_Openapi::normalize_code('rssmra80a01h501u') === 'RSSMRA80A01H501U');
+$pend = IR_Openapi::unwrap(['data' => ['state' => 'PENDING', 'id' => '66a8ed9b'], 'success' => true]);
+check('richiesta asincrona in elaborazione riconosciuta', $pend['pending'] === true && $pend['id'] === '66a8ed9b');
+$body = json_decode(file_get_contents(__DIR__ . '/openapi-full.json'), true);
+$oa = IR_Openapi::minimize(IR_Openapi::unwrap($body)['data']);
+$json = json_encode($oa);
+check('dati personali tolti: codici fiscali e date di nascita delle persone, recapiti', !str_contains($json, 'RSSMRA80A01H501U') && !str_contains($json, '1980-01-01') && !isset($oa['contacts'], $oa['mail'], $oa['webAndSocial']));
+check('codice fiscale delle società (soci, cariche) conservato', str_contains($json, '01234567897'));
+$at = mktime(10, 0, 0, 12, 21, 2026);
+$b = IR_Openapi::build($oa, $at, 'IT-full', '12345678903', 'fa7');
+$txt = implode("\n", $b['lines']);
+$byField = [];
+foreach ($b['info'] as $i) { $byField[$i['field']] = $i; }
+check('informazioni anagrafiche con fonte (riga del documento A7)', $byField['ragione_sociale']['value'] === 'ESEMPIO SPA' && $byField['ragione_sociale']['slot'] === 'A7' && preg_match('/^Riga \d+$/', $byField['ragione_sociale']['pos']) && str_contains($byField['ragione_sociale']['quote'], 'ESEMPIO SPA'));
+check('la citazione corrisponde alla riga indicata', $b['lines'][(int) substr($byField['partita_iva']['pos'], 5) - 1] === $byField['partita_iva']['quote']);
+check('soci, cariche, procure, dipendenti, gruppo e sedi diventano informazioni', isset($byField['soci'], $byField['amministratori'], $byField['procure'], $byField['addetti'], $byField['gruppo'], $byField['sedi_operative']));
+check('cariche: codice noto tradotto, codice ignoto con la descrizione originale', str_contains($byField['amministratori']['value'], 'MARIO ROSSI — amministratore unico (codice AUN)') && str_contains($byField['amministratori']['value'], 'carica «Chairman of the board» (codice XYZ)'));
+check('dipendenti: precisato che non sono ULA', str_contains($byField['addetti']['value'], '15 dipendenti') && str_contains($byField['addetti']['value'], 'ULA'));
+check('il documento non contiene dati personali né recapiti', !str_contains($txt, 'RSSMRA') && !str_contains($txt, '1980') && !str_contains($txt, 'example.com'));
+check('voci IIC e indici della banca dati non usati', !str_contains($txt, 'IIC124') && !str_contains($txt, '83,3') && str_contains($txt, 'non sono utilizzati dal report'));
+$cc = [];
+foreach ($b['candidates'] as $c) { $cc[$c['code'] . '@' . $c['period']] = $c; }
+check('dati di controllo: solo fatturato (A.1) e patrimonio netto, esercizio 2021', array_keys($cc) === ['CE_A1@2021', 'SP_PN@2021'] && $cc['CE_A1@2021']['value'] == 4432761 && $cc['SP_PN@2021']['value'] == 563473 && $cc['SP_PN@2021']['slot'] === 'A7');
+$w = implode(' | ', $b['warnings']);
+check('avvisi: dati non aggiornati da oltre un anno e bilancio datato', str_contains($w, 'oltre un anno fa') && str_contains($w, "all'esercizio 2021") && str_contains($w, "aggiornamento all'08/03/2023"));
+check('avviso: denominazione «SPA» incoerente con la forma S.r.l.', str_contains($w, 'non è coerente con la forma giuridica'));
+check('avviso: unità locale in Sicilia con sede legale altrove', str_contains($w, 'unità locali in Sicilia') && str_contains($w, 'CATANIA'));
+$pp = $b['profile'];
+check('proposte per il passo 1: forma, provincia, ATECO, settore, dimensione', $pp['forma_giuridica']['value'] === 'S.r.l.' && $pp['provincia']['value'] === 'Fuori Sicilia' && str_starts_with($pp['ateco']['value'], '6201') && $pp['settore']['value'] === 'ict' && $pp['dimensione']['value'] === 'piccola' && $pp['partita_iva']['value'] === '12345678903');
+check('settore dai codici ATECO: solo corrispondenze chiare', IR_Openapi::settore_da_ateco('10.71.10') === 'manifattura' && IR_Openapi::settore_da_ateco('47.11') === 'dettaglio' && IR_Openapi::settore_da_ateco('64.19') === '');
+
+$sdb = IR_Store::default_state();
+$sdb['files'] = [['id' => 'fa7', 'slot' => 'A7', 'name' => 'banca-dati.txt', 'stored' => 'x.txt', 'ext' => 'txt', 'size' => 1, 'uploaded_at' => $at, 'extraction' => ['status' => 'done']]];
+$sdb['extraction']['candidates'] = $b['candidates'];
+$sdb['extraction']['info'] = $b['info'];
+$r = IR_Dataset::resolve($sdb);
+check('dato presente solo nella banca dati: da verificare', $r['CE_A1@2021']['status'] === 'to_verify' && !empty($r['CE_A1@2021']['db_only']));
+$sdb['overrides']['CE_A1@2021'] = ['type' => 'confirm', 'by' => 'Tester', 'at' => time()];
+check('confermato dal consulente: utilizzabile', IR_Dataset::resolve($sdb)['CE_A1@2021']['status'] === 'ok');
+unset($sdb['overrides']['CE_A1@2021']);
+$sdb['extraction']['candidates'][] = cand('CE_A1', 2021, 4432761, 'fb21', 4, 'rilevato', 'media');
+$sdb['extraction']['candidates'][] = cand('SP_PN', 2021, 563000, 'fb21', 3);
+$r = IR_Dataset::resolve($sdb);
+check('banca dati e bilancio concordi: confermato da 2 fonti, citato il bilancio', $r['CE_A1@2021']['status'] === 'ok' && $r['CE_A1@2021']['confirmations'] === 2 && $r['CE_A1@2021']['source']['file_id'] === 'fb21');
+check('banca dati e bilancio discordi: prevale il bilancio, con la regola tracciata', $r['SP_PN@2021']['status'] === 'auto' && $r['SP_PN@2021']['value'] == 563000 && $r['SP_PN@2021']['auto']['rule'] === 'banca_dati' && $r['SP_PN@2021']['auto']['discarded'][0]['value'] == 563473);
+$en = IR_Catalog::enabled_sections(IR_Store::available_slots($sdb));
+check('la scheda A7 sblocca il profilo aziendale (§1) anche senza visura', $en['S1']['enabled'] && $en['S20']['enabled']);
+$sdb['files'][] = ['id' => 'fvis', 'slot' => 'A1', 'name' => 'visura.pdf', 'stored' => 'v.pdf', 'ext' => 'pdf', 'size' => 1, 'uploaded_at' => $at - 86400, 'extraction' => ['status' => 'done']];
+$sdb['extraction']['info'][] = ['id' => 'ivis', 'field' => 'ragione_sociale', 'value' => 'ESEMPIO S.R.L.', 'file_id' => 'fvis', 'slot' => 'A1', 'page' => 1, 'pos' => '', 'quote' => 'ESEMPIO S.R.L.'];
+$rs = array_values(array_filter(IR_Context::infos($sdb), fn($i) => $i['field'] === 'ragione_sociale'));
+check('anagrafica: la visura prevale sulla banca dati anche se caricata prima', count($rs) === 1 && $rs[0]['id'] === 'ivis');
+$sdb['spent_ext'] = [['service' => 'openapi', 'eur' => 0.30, 'at' => $at], ['service' => 'openapi', 'eur' => 0.30, 'at' => $at]];
+$rc = IR_Claude::report_cost($sdb);
+check('spesa della banca dati registrata a parte, in euro', $rc['db_calls'] === 2 && near($rc['db_eur'], 0.60));
+
 echo "\n$ok superati, $fail falliti\n";
 exit($fail ? 1 : 0);

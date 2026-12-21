@@ -2,7 +2,7 @@
 /**
  * Plugin Name:       Integra Report — Consulenza PMI Sicilia
  * Description:       Interfaccia guidata per generare Report di Consulenza economico-finanziaria a partire dai documenti aziendali, con estrazione dati tramite API Anthropic, calcolo deterministico dei KPI e tracciabilità completa di ogni valore fino alla fonte.
- * Version:           1.2.0
+ * Version:           1.3.0
  * Requires at least: 6.2
  * Requires PHP:      8.1
  * Author:            Integra
@@ -13,7 +13,7 @@ if (!defined('ABSPATH')) {
     exit;
 }
 
-define('IR_VERSION', '1.2.0');
+define('IR_VERSION', '1.3.0');
 define('IR_FILE', __FILE__);
 define('IR_DIR', plugin_dir_path(__FILE__));
 define('IR_URL', plugin_dir_url(__FILE__));
@@ -41,6 +41,7 @@ require_once IR_DIR . 'includes/class-ir-format.php';
 require_once IR_DIR . 'includes/class-ir-store.php';
 require_once IR_DIR . 'includes/class-ir-text-converter.php';
 require_once IR_DIR . 'includes/class-ir-claude.php';
+require_once IR_DIR . 'includes/class-ir-openapi.php';
 require_once IR_DIR . 'includes/class-ir-extractor.php';
 require_once IR_DIR . 'includes/class-ir-dataset.php';
 require_once IR_DIR . 'includes/class-ir-advisor.php';

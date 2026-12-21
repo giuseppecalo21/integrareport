@@ -23,6 +23,7 @@
     advising: {},
     prevStep: null,
     fx: { factory: null, pending: null },
+    lookup: null, // ultima consultazione della banca dati imprese
   };
 
   // ------------------------------------------------------------------ utilità
@@ -350,9 +351,9 @@
   // Spesa API stimata del report: token registrati × prezzi di listino (comprende le rielaborazioni).
   function costBadge() {
     const c = S.rep.derived && S.rep.derived.cost;
-    if (!c || (!c.calls && !c.saved_calls)) return '';
-    const tip = `Stima a prezzi di listino sui token registrati (${c.calls} chiamate, ${Number(c.tokens).toLocaleString('it-IT')} token), comprese le rielaborazioni. Estrazione ${usd(c.extract)}, stesura ${usd(c.write)}${c.advise ? `, pareri sui confronti ${usd(c.advise)}` : ''}.${c.saved_calls ? ` Riprese dalla memoria: ${c.saved_calls} (risparmio stimato ${usd(c.saved_usd)}).` : ''}${c.unknown.length ? ` Esclusi i modelli senza prezzo noto: ${c.unknown.join(', ')}.` : ''} Fa fede la console Anthropic.`;
-    return `<span class="ir-pill ir-pill-cost" title="${esc(tip)}">${I('chart')} Spesa API stimata: <b>${usd(c.usd)}</b>${c.unknown.length ? ' + n.d.' : ''}${c.saved_calls ? ` · risparmiati ${usd(c.saved_usd)}` : ''}</span>`;
+    if (!c || (!c.calls && !c.saved_calls && !c.db_calls)) return '';
+    const tip = `Stima a prezzi di listino sui token registrati (${c.calls} chiamate, ${Number(c.tokens).toLocaleString('it-IT')} token), comprese le rielaborazioni. Estrazione ${usd(c.extract)}, stesura ${usd(c.write)}${c.advise ? `, pareri sui confronti ${usd(c.advise)}` : ''}.${c.saved_calls ? ` Riprese dalla memoria: ${c.saved_calls} (risparmio stimato ${usd(c.saved_usd)}).` : ''}${c.unknown.length ? ` Esclusi i modelli senza prezzo noto: ${c.unknown.join(', ')}.` : ''} Fa fede la console Anthropic.${c.db_calls ? ` Banca dati imprese: ${plural(c.db_calls, 'consultazione', 'consultazioni')} a pagamento, ${eur(c.db_eur)} + IVA al prezzo indicato nelle impostazioni.` : ''}`;
+    return `<span class="ir-pill ir-pill-cost" title="${esc(tip)}">${I('chart')} Spesa API stimata: <b>${usd(c.usd)}</b>${c.unknown.length ? ' + n.d.' : ''}${c.saved_calls ? ` · risparmiati ${usd(c.saved_usd)}` : ''}${c.db_calls ? ` · banca dati <b>${eur(c.db_eur)}</b>` : ''}</span>`;
   }
 
   // ------------------------------------------------------------------ la fabbrica (lavori in corso)
@@ -434,13 +435,53 @@
     return `<div class="ir-stephead"><span class="ir-stephead-n">${I(STEP_ICONS[n - 1])}</span><div><div class="ir-eyebrow">Passo ${n} di 5</div><h2>${title}</h2>${sub ? `<p>${sub}</p>` : ''}</div></div>`;
   }
 
+  // ------------------------------------------------------------------ banca dati imprese (Openapi)
+
+  const PROFILE_KEYS = ['ragione_sociale', 'forma_giuridica', 'partita_iva', 'ateco', 'settore', 'dimensione', 'sede_legale', 'sede_operativa', 'provincia', 'esercizi', 'finalita', 'finalita_altro', 'note'];
+  const PROFILE_LABELS = { ragione_sociale: 'Ragione sociale', partita_iva: 'Partita IVA', forma_giuridica: 'Forma giuridica', ateco: 'Attività / ATECO', sede_legale: 'Sede legale', sede_operativa: 'Sede operativa', provincia: 'Provincia', dimensione: 'Dimensione', settore: 'Macro-settore per i benchmark' };
+  const eur = (v) => '€ ' + Number(v).toLocaleString('it-IT', { minimumFractionDigits: 2, maximumFractionDigits: 3 });
+  const showProfile = (field, v) => (field === 'settore' ? C.settori[v] || v : field === 'dimensione' ? C.dimensioni[v] || v : v);
+
+  function lookupCard() {
+    const O = B.openapi || {};
+    const head = (sub) => `<div class="ir-lookup-h"><span class="ir-lookup-ico">${I('search')}</span><div><strong>Compila dalla partita IVA</strong><div class="ir-muted">${sub}</div></div></div>`;
+    if (!O.enabled) {
+      return `<div class="ir-card ir-lookup ir-rise">${head(`Collegando la banca dati Openapi ${B.settingsUrl ? `(<a href="${esc(B.settingsUrl)}">impostazioni</a>)` : '(chiedi a un amministratore di inserire il token nelle impostazioni)'}, anagrafica, sedi, soci e cariche si compilano da soli e diventano una fonte citabile del report.`)}</div>`;
+    }
+    const file = S.rep.files.find((f) => f.slot === 'A7');
+    const L = S.lookup && S.lookup.report === S.rep.id ? S.lookup : null;
+    let body = '';
+    if (L && L.status === 'pending') {
+      body = `<div class="ir-alert ir-alert-warn">${I('clock')}<div>La banca dati sta ancora elaborando la richiesta per ${esc(L.code)}. Riprova tra qualche secondo: il controllo non comporta un nuovo addebito.
+        <div class="ir-lookup-again"><button type="button" class="ir-btn ir-btn-ghost ir-btn-sm" data-a="lookup-check" ${S.busy ? 'disabled' : ''}>${I('refresh')} Controlla di nuovo</button></div></div></div>`;
+    } else if (L && L.status === 'done') {
+      const rows = L.proposals.map((x) => `<tr class="${x.same ? 'same' : ''}">
+          <td><label class="ir-lookup-c"><input type="checkbox" data-prop="${esc(x.field)}" ${x.same ? '' : 'checked'}> ${esc(PROFILE_LABELS[x.field] || x.field)}</label></td>
+          <td class="ir-muted">${esc(showProfile(x.field, x.current) || '—')}</td>
+          <td><b>${esc(showProfile(x.field, x.value))}</b>${x.note ? `<div class="ir-muted">${esc(x.note)}</div>` : ''}</td></tr>`).join('');
+      body = `<div class="ir-lookup-meta">${I('check')} Scheda acquisita${L.cached ? ' dalla memoria, senza costi' : ''}${L.updated ? ` · aggiornamento dichiarato dalla banca dati: ${esc(L.updated)}` : ''}${file ? ` · <a href="${fileUrl(file.id)}" target="_blank" rel="noopener">apri la scheda A7</a>` : ''}</div>
+        ${L.warnings.length ? `<div class="ir-alert ir-alert-warn">${I('alert')}<div>${L.warnings.map(esc).join('<br>')}</div></div>` : ''}
+        ${rows ? `<table class="ir-lookup-t"><thead><tr><th>Campo</th><th>Valore attuale</th><th>Dalla banca dati</th></tr></thead><tbody>${rows}</tbody></table>
+        <div class="ir-actions"><span class="ir-muted">Soci, cariche, dipendenti e gruppo entrano nel report con la scheda A7, citata come fonte. I documenti ufficiali prevalgono sempre.</span><button type="button" class="ir-btn ir-btn-primary" data-a="lookup-apply" ${S.busy ? 'disabled' : ''}>${I('check')} Usa i campi selezionati</button></div>` : ''}`;
+    } else if (file) {
+      body = `<div class="ir-lookup-meta">${I('check')} Scheda A7 acquisita il ${esc(dateIt(file.uploaded_at))}: <a href="${fileUrl(file.id)}" target="_blank" rel="noopener">${esc(file.name)}</a></div>`;
+    }
+    return `<form data-a="lookup" class="ir-card ir-lookup ir-rise">
+      ${head(`Banca dati Openapi, servizio ${esc(O.service)}: circa ${eur(O.price)} + IVA a consultazione${O.cacheDays ? `; la stessa partita IVA viene ripresa dalla memoria senza costi per ${O.cacheDays} giorni` : ''}. Non usa l'AI.`)}
+      <div class="ir-lookup-f"><input name="code" value="${esc(S.rep.profile.partita_iva)}" placeholder="Partita IVA o codice fiscale" autocomplete="off" required>
+        <button class="ir-btn ir-btn-primary" type="submit" ${S.busy ? 'disabled' : ''}>${I('search')} Cerca</button>
+        <label class="ir-lookup-c ir-muted"><input type="checkbox" name="refresh" value="1"> ignora la memoria (nuova consultazione a pagamento)</label></div>
+      ${body}
+    </form>`;
+  }
+
   function step1() {
     const p = S.rep.profile;
     const opt = (arr, val) => arr.map((o) => `<option ${o === val ? 'selected' : ''}>${esc(o)}</option>`).join('');
     const optK = (obj, val) => Object.entries(obj).map(([k, l]) => `<option value="${k}" ${k === val ? 'selected' : ''}>${esc(l)}</option>`).join('');
     const fin = Object.entries(C.finalita).map(([k, f]) => `
       <label class="ir-choice ${p.finalita === k ? 'on' : ''}"><input type="radio" name="finalita" value="${k}" ${p.finalita === k ? 'checked' : ''}><span class="ir-choice-k">${k}</span><span class="ir-choice-t">${esc(f.label)}</span><span class="ir-choice-ok">${I('check')}</span></label>`).join('');
-    return `
+    return `${lookupCard()}
       <form data-a="save-profile" class="ir-card ir-form ir-rise">
         ${stepHead(1, 'Chi stiamo analizzando?', 'Bastano pochi dati: servono a scegliere i benchmark di settore, il modello di Z-Score e le agevolazioni. I dati ufficiali verranno comunque letti dalla visura, con la fonte.')}
         <div class="ir-fieldset"><h3>Anagrafica</h3>
@@ -538,6 +579,14 @@
     const head = `<div class="ir-doc-h"><span class="ir-code">${code}</span><span class="ir-lvl ${d.level}">${LEVEL_DOC[d.level]}</span><span class="ir-doc-ok">${I('check')}</span></div>
       <strong class="ir-doc-name">${esc(d.name)}</strong><div class="ir-muted">${esc(d.hint)}</div>
       ${chips ? `<div class="ir-chips"><span class="ir-chips-l">sblocca</span>${chips}</div>` : ''}`;
+    if (d.lookup) {
+      const fl = files.map((f) => `<li class="ok"><span class="ir-fdot"></span><a href="${fileUrl(f.id)}" target="_blank" rel="noopener">${esc(trunc(f.name, 34))}</a><span class="ir-muted">${esc(dateIt(f.uploaded_at))}</span><button class="ir-x" data-a="del-file" data-id="${f.id}" title="Rimuovi">${I('x')}</button></li>`).join('');
+      return `<div class="ir-doc ${files.length ? 'has' : ''}">
+        ${head}
+        ${fl ? `<ul class="ir-files">${fl}</ul>` : ''}
+        ${(B.openapi || {}).enabled ? `<button class="ir-btn ir-btn-ghost ir-btn-sm" data-a="goto" data-step="1">${I('search')} ${files.length ? 'Aggiorna' : 'Compila'} dal passo 1</button>` : '<div class="ir-muted">Banca dati non collegata: si attiva nelle impostazioni.</div>'}
+      </div>`;
+    }
     if (d.virtual) {
       return `<div class="ir-doc ir-doc-wide ${r.interview.text ? 'has' : ''}">
         ${head}
@@ -651,7 +700,7 @@
         <span class="ir-xfile-ico">${I(st === 'done' ? 'check' : st === 'error' ? 'alert' : 'file')}</span>
         <div class="ir-xfile-b"><div><span class="ir-code">${f.slot}</span> <a href="${fileUrl(f.id)}" target="_blank" rel="noopener">${esc(f.name)}</a></div>
         <div class="ir-muted">${info}${doc ? ` · riconosciuto come: ${esc(doc.tipo)} · scala: ${esc(doc.scala)}` : ''}</div>${mismatch}</div>
-        <button class="ir-btn ir-btn-ghost ir-btn-sm" data-a="reextract" data-id="${f.id}" ${jobActive() ? 'disabled' : ''}>${I('refresh')} ${st === 'done' ? 'Ri-estrai' : 'Estrai'}</button>
+        ${f.slot === 'A7' ? '' : `<button class="ir-btn ir-btn-ghost ir-btn-sm" data-a="reextract" data-id="${f.id}" ${jobActive() ? 'disabled' : ''}>${I('refresh')} ${st === 'done' ? 'Ri-estrai' : 'Estrai'}</button>`}
       </div>`;
     }).join('');
 
@@ -1397,6 +1446,25 @@
         await save({ step });
         window.scrollTo(0, 0);
       }); break;
+      case 'lookup-check':
+        guard(async () => { const r = await api(`/reports/${S.rep.id}/openapi`, { method: 'POST', json: { request_id: S.lookup.id } }); S.lookup = { ...r.openapi, report: r.id }; delete r.openapi; S.rep = r; });
+        break;
+      case 'lookup-apply': {
+        const form = root.querySelector('form[data-a="save-profile"]');
+        const fd = form ? Object.fromEntries(new FormData(form).entries()) : {};
+        const profile = {};
+        PROFILE_KEYS.forEach((k) => { if (fd[k] !== undefined) profile[k] = fd[k]; });
+        root.querySelectorAll('[data-prop]').forEach((b) => {
+          const x = b.checked && S.lookup.proposals.find((q) => q.field === b.dataset.prop);
+          if (x) profile[x.field] = x.value;
+        });
+        guard(async () => {
+          await save({ profile });
+          S.lookup.proposals = S.lookup.proposals.map((x) => { const cur = String(S.rep.profile[x.field] || ''); return { ...x, current: cur, same: cur.trim().toLowerCase() === String(x.value).trim().toLowerCase() }; });
+          flash('Anagrafica aggiornata con i dati della banca dati. Controlla i campi e scegli la finalità per proseguire.', 'ok');
+        });
+        break;
+      }
       case 'save-interview': {
         const text = root.querySelector('[data-f="int-text"]').value;
         const date = root.querySelector('[data-f="int-date"]').value;
@@ -1477,10 +1545,11 @@
     const fd = Object.fromEntries(new FormData(f).entries());
     if (a === 'create') {
       guard(async () => { const r = await api('/reports', { method: 'POST', json: { title: fd.title } }); await openReport(r.id); });
+    } else if (a === 'lookup') {
+      guard(async () => { const r = await api(`/reports/${S.rep.id}/openapi`, { method: 'POST', json: { code: fd.code, refresh: !!fd.refresh } }); S.lookup = { ...r.openapi, report: r.id }; delete r.openapi; S.rep = r; });
     } else if (a === 'save-profile') {
-      const keys = ['ragione_sociale', 'forma_giuridica', 'partita_iva', 'ateco', 'settore', 'dimensione', 'sede_legale', 'sede_operativa', 'provincia', 'esercizi', 'finalita', 'finalita_altro', 'note'];
       const profile = {};
-      keys.forEach((k) => { if (fd[k] !== undefined) profile[k] = fd[k]; });
+      PROFILE_KEYS.forEach((k) => { if (fd[k] !== undefined) profile[k] = fd[k]; });
       guard(async () => { await save({ profile, step: 2 }); window.scrollTo(0, 0); });
     } else if (a === 'save-manual') {
       guard(async () => { await override(f.dataset.key, 'manual', { value: parseNum(fd.value), note: fd.note }); S.trace = ['V:' + f.dataset.key]; });

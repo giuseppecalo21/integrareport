@@ -9,6 +9,8 @@
  *         più recente (i comparativi riclassificati sostituiscono i saldi originari);
  *      2. prospetto ufficiale: a parità di bilancio, il valore letto nel prospetto prevale su
  *         quello letto in Nota Integrativa.
+ *    Prima di queste, se una delle fonti è la banca dati commerciale (A7), prevale il bilancio.
+ *  - dato presente solo nella banca dati → "da verificare" finché il consulente non lo conferma;
  *    Il dato risolto così è marcato "auto" con la regola applicata e i valori scartati;
  *  - fonti discordanti negli altri casi → CONFLITTO: il valore resta nullo finché il consulente non sceglie;
  *  - correzione manuale → ammessa solo con nota obbligatoria; il valore originale resta in traccia.
@@ -94,8 +96,9 @@ final class IR_Dataset
                     // preferisce la fonte "rilevato" con affidabilità più alta
                     usort($cands, static function ($a, $b) {
                         $rank = ['alta' => 0, 'media' => 1, 'bassa' => 2];
-                        $sa = ($a['stato'] === 'rilevato' ? 0 : 10) + $rank[$a['aff']];
-                        $sb = ($b['stato'] === 'rilevato' ? 0 : 10) + $rank[$b['aff']];
+                        // a parità di valore la fonte citata è il documento, non la banca dati
+                        $sa = ($a['stato'] === 'rilevato' ? 0 : 10) + $rank[$a['aff']] + (($a['slot'] ?? '') === IR_Openapi::SLOT ? 5 : 0);
+                        $sb = ($b['stato'] === 'rilevato' ? 0 : 10) + $rank[$b['aff']] + (($b['slot'] ?? '') === IR_Openapi::SLOT ? 5 : 0);
                         return $sa <=> $sb;
                     });
                     $entry['value'] = (float) $cands[0]['value'];
@@ -103,6 +106,11 @@ final class IR_Dataset
                     $entry['confirmations'] = count($cands);
                     if ($cands[0]['aff'] === 'bassa' && !($ov && $ov['type'] === 'confirm')) {
                         $entry['status'] = 'to_verify';
+                    }
+                    // un dato che arriva solo dalla banca dati va confermato dal consulente
+                    if (!array_filter($cands, static fn($c) => ($c['slot'] ?? '') !== IR_Openapi::SLOT) && !($ov && $ov['type'] === 'confirm')) {
+                        $entry['status'] = 'to_verify';
+                        $entry['db_only'] = true;
                     }
                 } elseif (count($distinct) > 1) {
                     $auto = self::auto_resolve($code, $period, $cands, $docYear);
@@ -168,13 +176,19 @@ final class IR_Dataset
         if (!preg_match('/^(SP|CE|RF)_/', $code) || !preg_match('/^\d{4}$/', $period)) {
             return null;
         }
-        foreach ($cands as $c) {
+        $rules = [];
+        $pool = $cands;
+        // 0. bilancio depositato contro banca dati: prevale il bilancio, la banca dati è una fonte secondaria
+        $official = array_values(array_filter($pool, static fn($c) => ($c['slot'] ?? '') !== IR_Openapi::SLOT));
+        if ($official && count($official) < count($pool) && array_filter($official, static fn($c) => isset($docYear[$c['file_id']]))) {
+            $rules[] = 'banca_dati';
+            $pool = $official;
+        }
+        foreach ($pool as $c) {
             if (!isset($docYear[$c['file_id']])) {
                 return null; // una fonte non è un bilancio: decide il consulente
             }
         }
-        $rules = [];
-        $pool = $cands;
 
         // 1. saldi riesposti: prevale il bilancio più recente
         $maxYear = max(array_map(static fn($c) => $docYear[$c['file_id']], $pool));
@@ -204,6 +218,9 @@ final class IR_Dataset
             }
         }
         $notes = [];
+        if (in_array('banca_dati', $rules, true)) {
+            $notes[] = 'il dato della banca dati commerciale differisce da quello del bilancio depositato: prevale il bilancio';
+        }
         if (in_array('riesposto', $rules, true)) {
             $notes[] = "saldo riesposto: utilizzato il valore della colonna comparativa del bilancio {$maxYear}, che sostituisce quello del fascicolo originario";
         }

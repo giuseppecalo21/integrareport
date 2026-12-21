@@ -29,7 +29,7 @@ L'obiettivo principale è l'**affidabilità**: ogni numero del report deve esser
 
 ## Il percorso (sempre uguale)
 
-1. **Azienda** — ragione sociale, settore (per benchmark e scelta Z'/Z''), dimensione, finalità A-F.
+1. **Azienda** — ragione sociale, settore (per benchmark e scelta Z'/Z''), dimensione, finalità A-F. Con la banca dati collegata, i campi si compilano dalla partita IVA.
 2. **Documenti** — matrice dei documenti A1…G5 per area, con caricamento per riga (anche trascinando i file) e note dell'intervista al management. A destra, in tempo reale, i capitoli abilitati e quelli obbligatori per la finalità ancora mancanti.
 3. **Capitoli** — preselezione automatica di obbligatori, consigliati e specifici per la Sicilia (§17, §20).
 4. **Dati e KPI** — estrazione, verifica dei dati (conflitti, dati da verificare, correzioni), parametri, calcolo, controlli di quadratura e cruscotto KPI da approvare.
@@ -77,6 +77,24 @@ In *Impostazioni* si sceglie un modello generale e, facoltativamente, un modello
 - **Allegati in cache.** I capitoli che allegano la visura vengono scritti di seguito e con gli allegati nello stesso ordine, così la seconda lettura dello stesso documento è servita dalla cache dell'API a prezzo ridotto.
 - **Memoria delle estrazioni.** Se lo stesso file viene elaborato di nuovo con le stesse istruzioni e lo stesso modello, anche in un altro report, la risposta già ottenuta viene riusata senza costo. *Rielabora* su un singolo file forza una nuova lettura. Le risposte restano nella cartella protetta dei documenti per 30 giorni (valore modificabile; 0 disattiva la memoria).
 - **Spesa stimata.** L'intestazione di ogni report mostra la spesa API stimata: token registrati per prezzi di listino, comprese le rielaborazioni, con il dettaglio per fase e il risparmio dovuto alla memoria. È una stima: fa fede la console Anthropic.
+
+## Banca dati delle imprese (Openapi)
+
+Facoltativa. Al passo 1, con la partita IVA, il plugin interroga la banca dati Openapi (servizio *Company Full* o *Company Advanced*, a scelta nelle impostazioni) e:
+
+- propone i campi dell'anagrafica (ragione sociale, forma giuridica, ATECO, sedi, provincia, dimensione e macro-settore per i benchmark); il consulente sceglie quali usare;
+- salva la risposta come documento **A7** del report: un testo a righe numerate, citabile come gli altri documenti, con anagrafica, sedi, soci e quote, cariche, dipendenti e appartenenza a un gruppo. La scheda A7 sblocca i capitoli §1, §2, §17 e §20 anche senza visura, che resta comunque il documento di base consigliato.
+
+Regole, tutte deterministiche (nessuna chiamata all'AI):
+
+- **I documenti ufficiali prevalgono sempre.** Nell'anagrafica e nella scheda di inquadramento un dato della visura o del bilancio vince su quello della banca dati.
+- **Dati di bilancio solo come controllo.** Si usano soltanto due campi con un significato dichiarato: fatturato (`turnover` → A.1) e patrimonio netto (`netWorth`). Se coincidono con il bilancio il dato risulta "confermato da 2 fonti"; se differiscono prevale il bilancio, con la regola tracciata e il valore scartato visibile nella sala confronti; se il bilancio manca, il dato resta "da verificare" finché il consulente non lo conferma.
+- **Non si usano** le voci di bilancio identificate da codici (`IIC…`) né gli indici già calcolati dalla banca dati: la risposta non ne documenta significato e formule.
+- **Avvisi automatici**: dati non aggiornati da oltre un anno, ultimo bilancio datato, denominazione incoerente con la forma giuridica, quote dei soci che non sommano a 100, unità locali in Sicilia con sede legale altrove.
+- **Dati personali minimi**: di amministratori, sindaci e soci persone fisiche si conservano solo nome e carica (niente codice fiscale, data e luogo di nascita, età, genere); non si conservano recapiti.
+- **Costi**: una partita IVA già consultata viene ripresa dalla memoria senza costi per i giorni di "Memoria delle estrazioni"; ogni consultazione a pagamento entra nella stima di spesa del report al prezzo indicato nelle impostazioni.
+
+Configurazione: in `wp-config.php` `define('INTEGRA_REPORT_OPENAPI_KEY', '…');` (oppure il campo Token in **Impostazioni**), poi servizio e prezzo per consultazione. Se la banca dati risponde in modo asincrono, l'interfaccia propone "Controlla di nuovo" (nessun nuovo addebito).
 
 ## Parametri normativi
 

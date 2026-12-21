@@ -79,6 +79,7 @@ final class IR_Store
             'interview' => ['text' => '', 'date' => ''],
             'sections_selected' => [],
             'spent' => [], // registro cumulativo dei token consumati (per la stima di spesa)
+            'spent_ext' => [], // consultazioni a pagamento di servizi esterni (banca dati imprese)
             'extraction' => ['candidates' => [], 'info' => [], 'warnings' => [], 'docs' => []],
             'overrides' => [],
             'advice' => [], // pareri dell'AI sui confronti tra fonti

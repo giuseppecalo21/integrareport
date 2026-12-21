@@ -165,13 +165,19 @@ final class IR_Tables
             }
         }
         $rows = [];
+        $fromDb = false;
         foreach (self::ANAGRAFICA_FIELDS as $field) {
             if (isset($best[$field])) {
                 $i = $best[$field];
+                $fromDb = $fromDb || ($i['slot'] ?? '') === IR_Openapi::SLOT;
                 $rows[] = ['label' => $fields[$field] ?? $field, 'cells' => [['v' => $i['value'], 'ref' => 'I:' . $i['id'], 'level' => null]]];
             }
         }
-        return ['title' => 'Anagrafica societaria', 'columns' => ['Elemento', 'Dato (con fonte)'], 'rows' => $rows, 'notes' => ['Dati tratti dalla documentazione societaria esaminata. Per i dati presenti in più documenti è riportato quello della fonte più autorevole (visura camerale, quindi bilancio, organigramma e atto costitutivo) e, a parità di fonte, il più recente.']];
+        $notes = ['Dati tratti dalla documentazione societaria esaminata. Per i dati presenti in più documenti è riportato quello della fonte più autorevole (visura camerale, quindi bilancio, organigramma e atto costitutivo) e, a parità di fonte, il più recente.'];
+        if ($fromDb) {
+            $notes[] = 'I dati non presenti nei documenti ufficiali sono tratti da una banca dati commerciale che elabora le informazioni del Registro delle Imprese, consultata alla data indicata nella documentazione esaminata.';
+        }
+        return ['title' => 'Anagrafica societaria', 'columns' => ['Elemento', 'Dato (con fonte)'], 'rows' => $rows, 'notes' => $notes];
     }
 
     private function t_concentrazione(): ?array

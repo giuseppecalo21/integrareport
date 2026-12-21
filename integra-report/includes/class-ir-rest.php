@@ -44,6 +44,7 @@ final class IR_Rest
         $r("/reports/$id/files/(?P<fid>[a-z0-9]+)", 'DELETE', [self::class, 'delete_file']);
         $r("/reports/$id/files/(?P<fid>[a-z0-9]+)", 'GET', [self::class, 'serve_file']);
         $r("/reports/$id/extract", 'POST', [self::class, 'extract']);
+        $r("/reports/$id/openapi", 'POST', [self::class, 'openapi']);
         $r("/reports/$id/write", 'POST', [self::class, 'write']);
         $r("/reports/$id/run-inline", 'POST', [self::class, 'run_inline']);
         $r("/reports/$id/cancel", 'POST', [self::class, 'cancel']);
@@ -218,6 +219,9 @@ final class IR_Rest
             foreach ($s['files'] as $i => $f) {
                 if ($f['id'] === $fid) {
                     @unlink(IR_Store::file_path($id, $f));
+                    if (!empty($f['raw'])) {
+                        @unlink(IR_Store::report_dir($id) . '/' . basename((string) $f['raw']));
+                    }
                     unset($s['files'][$i]);
                     IR_Store::log($s, "Rimosso {$f['slot']}: {$f['name']}");
                 }
@@ -259,6 +263,9 @@ final class IR_Rest
         $only = $req->get_param('files');
         $items = [];
         foreach ($state['files'] as $f) {
+            if ($f['slot'] === IR_Openapi::SLOT) {
+                continue; // la scheda della banca dati si aggiorna con una nuova consultazione, non con l'AI
+            }
             if (is_array($only) && $only) {
                 if (in_array($f['id'], $only, true)) {
                     $items[] = $f['id'];
@@ -272,6 +279,21 @@ final class IR_Rest
         }
         // la rilettura di file scelti espressamente non usa la memoria delle risposte
         return ['job' => IR_Jobs::start($id, 'extract', $items, is_array($only) && $only)];
+    }
+
+    /** Consulta la banca dati delle imprese con la partita IVA e salva la scheda come documento A7. */
+    public static function openapi(WP_REST_Request $req): array
+    {
+        $id = self::id($req);
+        $b = $req->get_json_params() ?: [];
+        $code = (string) ($b['code'] ?? '');
+        if ($code === '' && empty($b['request_id'])) {
+            $code = (string) (IR_Store::load($id)['profile']['partita_iva'] ?? '');
+        }
+        $res = IR_Openapi::lookup($id, $code, !empty($b['refresh']), sanitize_text_field((string) ($b['request_id'] ?? '')));
+        $out = self::payload($id);
+        $out['openapi'] = $res;
+        return $out;
     }
 
     public static function write(WP_REST_Request $req): array

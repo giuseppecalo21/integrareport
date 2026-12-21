@@ -139,7 +139,12 @@ final class IR_Claude
             }
             $spent = $state['spent'] ?? [];
         }
-        $out = ['usd' => 0.0, 'extract' => 0.0, 'write' => 0.0, 'advise' => 0.0, 'saved_usd' => 0.0, 'saved_calls' => 0, 'calls' => 0, 'tokens' => 0, 'unknown' => []];
+        $out = ['usd' => 0.0, 'extract' => 0.0, 'write' => 0.0, 'advise' => 0.0, 'saved_usd' => 0.0, 'saved_calls' => 0, 'calls' => 0, 'tokens' => 0, 'unknown' => [], 'db_eur' => 0.0, 'db_calls' => 0];
+        // consultazioni della banca dati delle imprese (in euro, IVA esclusa, al prezzo indicato nelle impostazioni)
+        foreach ($state['spent_ext'] ?? [] as $x) {
+            $out['db_eur'] += (float) ($x['eur'] ?? 0);
+            $out['db_calls']++;
+        }
         foreach ($spent as $k => $e) {
             [$kind, $purpose, $model] = explode('|', $k, 3);
             $c = self::cost($e, $model);
