@@ -34,4 +34,5 @@ final class IR_Claude extends IR_Claude_Real
     }
 }
 require IR_DIR . 'includes/class-ir-openapi.php';
+require IR_DIR . 'includes/class-ir-charts.php';
 foreach (['catalog','params','format','store','text-converter','extractor','dataset','calculator','context','tables','writer','document','docx'] as $c) require IR_DIR . "includes/class-ir-$c.php";

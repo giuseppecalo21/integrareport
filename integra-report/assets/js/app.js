@@ -1143,8 +1143,8 @@
     const allWarn = m.sections.reduce((a, s) => a + s.warnings.length, 0);
     const ap = m.appendices;
     const apList = ap ? [['ir-ap-calc', ap.calc], ['ir-ap-data', ap.data], ['ir-ap-cites', ap.cites]].filter(([, x]) => x && x.entries.length) : [];
-    const docx = (kind) => `${B.rest}/reports/${r.id}/docx?kind=${kind}&_wpnonce=${encodeURIComponent(B.nonce)}`;
-    const toc = ['<li><a href="#ir-premessa">Premessa metodologica</a></li>',
+    const dash = m.dashboard || [];
+    const toc = [...(dash.length ? ['<li><a href="#ir-cruscotto">Cruscotto di sintesi</a></li>'] : []), '<li><a href="#ir-premessa">Premessa metodologica</a></li>',
       ...m.sections.map((s) => `<li><a href="#ir-${s.id}">${esc(s.title)}</a>${s.warnings.length ? ` <span class="ir-pill ir-pill-warn" title="Avvisi">${s.warnings.length}</span>` : ''}</li>`),
       '<li><a href="#ir-documentazione">Documentazione esaminata</a></li>',
       ...(m.appendice && m.appendice.length ? ['<li><a href="#ir-appendice">Appendice contabile</a></li>'] : []),
@@ -1169,7 +1169,7 @@
       ? `<div class="ir-done-banner warn ir-rise"><span>${I('alert')}</span><div><h3>Report incompleto: ${pending.length === 1 ? 'manca un capitolo' : `mancano ${pending.length} capitoli`}</h3><p>Non consegnare il documento in questo stato. I capitoli già pronti non vengono riscritti.</p></div>
         <button class="ir-btn ir-btn-primary" data-a="resume" ${jobActive() ? 'disabled' : ''}>${I('spark')} Completa i capitoli mancanti (${pending.length})</button></div>`
       : `<div class="ir-done-banner ir-rise"><span>${I('check')}</span><div><h3>Il report è pronto</h3><p>Ogni numero evidenziato è cliccabile e porta alla sua fonte. Il report per il cliente è pulito: niente nomi di file, operatori o note di lavorazione.</p></div>
-        <a class="ir-btn ir-btn-primary" href="${docx('cliente')}">${I('download')} Report per il cliente</a></div>`;
+        <button class="ir-btn ir-btn-primary" data-a="docx" data-kind="cliente">${I('download')} Report per il cliente</button></div>`;
 
     return `${banner}
       <div class="ir-viewer">
@@ -1177,8 +1177,8 @@
         <h3>Indice</h3><ol>${toc}</ol>
         <h3 class="ir-toc-int">Uso interno dello studio</h3><ol>${tocInt}</ol>
         <div class="ir-toc-actions">
-          <a class="ir-btn ir-btn-primary" href="${docx('cliente')}">${I('download')} Report per il cliente (.docx)</a>
-          <a class="ir-btn ir-btn-ghost" href="${docx('audit')}">${I('shield')} Fascicolo di audit interno (.docx)</a>
+          <button class="ir-btn ir-btn-primary" data-a="docx" data-kind="cliente">${I('download')} Report per il cliente (.docx)</button>
+          <button class="ir-btn ir-btn-ghost" data-a="docx" data-kind="audit">${I('shield')} Fascicolo di audit interno (.docx)</button>
           <button class="ir-btn ir-btn-ghost" data-a="print">${I('print')} Stampa / PDF del report cliente</button>
           <button class="ir-btn ir-btn-ghost" data-a="write" ${jobActive() ? 'disabled' : ''}>${I('refresh')} Rigenera tutto</button>
         </div>
@@ -1193,11 +1193,12 @@
         ${m.meta.perimetro_parziale ? `<div class="ir-alert ir-alert-warn">Il report non contiene tutte le analisi previste dalla finalità «${esc(m.meta.finalita_dichiarata)}»: in copertina la finalità è riportata come perimetro parziale e la premessa elenca le analisi mancanti.</div>` : ''}
         ${allWarn ? `<div class="ir-alert ir-alert-warn">Il testo contiene ${allWarn} avvisi (numeri non collegati a una fonte o riferimenti non validi, evidenziati in giallo/rosso). Verificali prima della consegna.</div>` : ''}
         <div class="ir-cover"><div class="ir-band"></div><div class="ir-cover-body">
-          <div class="ir-cover-t">R E P O R T</div><div class="ir-cover-s">Analisi Economico-Finanziaria e Strategica</div>
+          <div class="ir-cover-t">R E P O R T</div><div class="ir-cover-s">${esc(m.meta.sottotitolo || 'Analisi Economico-Finanziaria e Strategica')}</div>
           <div class="ir-cover-l">PREPARATO PER</div><div class="ir-cover-n">${esc(m.meta.ragione_sociale)}</div>
           <div>${esc(m.meta.forma)}${m.meta.piva ? '  │  P.IVA ' + esc(m.meta.piva) : ''}</div>
           <div class="ir-cover-d">${esc(m.meta.data)}</div><div class="ir-cover-p">Periodo di riferimento: ${esc(m.meta.periodo)}</div><div>Finalità: ${esc(m.meta.finalita)}</div>
         </div></div>
+        ${dash.length ? `<section id="ir-cruscotto" class="ir-doc-sec ir-dashboard"><h1>Cruscotto di sintesi</h1><p class="ir-dash-intro">${esc(m.meta.ragione_sociale)} in sintesi: i numeri, gli andamenti e i giudizi principali dell'analisi, calcolati sui dati riportati nel documento.</p>${dash.map(chartFig).join('')}</section>` : ''}
         <section id="ir-premessa" class="ir-doc-sec"><h1>Premessa metodologica</h1>${renderBlocks(m.premessa)}</section>
         ${sections}
         <section id="ir-documentazione" class="ir-doc-sec"><h1>Documentazione esaminata e perimetro dell'analisi</h1>${renderBlocks(m.documentazione || [])}</section>
@@ -1208,6 +1209,44 @@
         ${apList.map(([id, x]) => renderAppendix(id, x)).join('')}
       </article>
     </div>`;
+  }
+
+  // Il file Word contiene i grafici come immagini: il browser converte gli stessi SVG in PNG
+  // (a risoluzione doppia) e li invia al server, una sola volta per ciascun disegno.
+  function svgToPng(svg, w, h) {
+    return new Promise((resolve, reject) => {
+      const img = new Image();
+      img.onload = () => {
+        const c = document.createElement('canvas');
+        c.width = w * 2; c.height = h * 2;
+        const ctx = c.getContext('2d');
+        ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, c.width, c.height);
+        ctx.drawImage(img, 0, 0, c.width, c.height);
+        resolve(c.toDataURL('image/png'));
+      };
+      img.onerror = () => reject(new Error('Conversione del grafico non riuscita.'));
+      img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
+    });
+  }
+  async function uploadCharts() {
+    const m = S.doc && S.doc.model;
+    if (!m) return;
+    const all = [...(m.dashboard || []), ...m.sections.flatMap((s) => s.blocks.filter((b) => b.type === 'chart'))];
+    S.chartsSent = S.chartsSent || {};
+    const images = {};
+    for (const c of all) {
+      const key = `${c.id}@${c.hash}`;
+      if (S.chartsSent[key]) continue;
+      try { images[key] = await svgToPng(c.svg, c.w, c.h); } catch (e) { /* il grafico manca solo nel Word: i dati restano nelle tabelle */ }
+    }
+    if (!Object.keys(images).length) return;
+    await api(`/reports/${S.rep.id}/charts`, { method: 'POST', json: { images } });
+    Object.keys(images).forEach((k) => { S.chartsSent[k] = true; });
+  }
+
+  // Grafico del report: SVG costruito dal server con i soli valori del motore di calcolo.
+  function chartFig(c) {
+    return `<figure class="ir-chart" data-chart="${esc(c.id)}" data-hash="${esc(c.hash)}"><figcaption><strong>${esc(c.title)}</strong>${c.subtitle ? `<span>${esc(c.subtitle)}</span>` : ''}</figcaption><div class="ir-chart-svg">${c.svg}</div>${c.note ? `<p class="ir-chart-note">${esc(c.note)}</p>` : ''}</figure>`;
   }
 
   // Appendici di tracciabilità (uso interno): stesse voci del modello condiviso lato server.
@@ -1247,6 +1286,7 @@
         case 'ul': return `<ul>${b.items.map((i) => `<li>${renderInline(i, sec)}</li>`).join('')}</ul>`;
         case 'ol': return `<ol>${b.items.map((i) => `<li>${renderInline(i, sec)}</li>`).join('')}</ol>`;
         case 'table': return sec && sec.tables[b.id] ? renderTable(sec.tables[b.id]) : '';
+        case 'chart': return chartFig(b);
         default: return '';
       }
     }).join('');
@@ -1584,6 +1624,10 @@
       case 'resume': guard(async () => { const r = await api(`/reports/${S.rep.id}/write`, { method: 'POST', json: { resume: true } }); S.rep.job = r.job; startPolling(); window.scrollTo({ top: 0, behavior: 'smooth' }); }); break;
       case 'rewrite': guard(async () => { const r = await api(`/reports/${S.rep.id}/write`, { method: 'POST', json: { sections: [el.dataset.sid] } }); S.rep.job = r.job; startPolling(); window.scrollTo({ top: 0, behavior: 'smooth' }); }); break;
       case 'print': printReport(); break;
+      case 'docx': guard(async () => {
+        await uploadCharts();
+        window.location.href = `${B.rest}/reports/${S.rep.id}/docx?kind=${el.dataset.kind}&_wpnonce=${encodeURIComponent(B.nonce)}`;
+      }); break;
     }
   });
 

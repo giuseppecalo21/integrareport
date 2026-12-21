@@ -56,6 +56,7 @@ final class IR_Rest
         $r("/reports/$id/approve", 'POST', [self::class, 'approve']);
         $r("/reports/$id/document", 'GET', [self::class, 'document']);
         $r("/reports/$id/docx", 'GET', [self::class, 'docx']);
+        $r("/reports/$id/charts", 'POST', [self::class, 'charts']);
         $r('/run', 'POST', [self::class, 'run'], true);
     }
 
@@ -539,6 +540,36 @@ final class IR_Rest
         ];
     }
 
+    /**
+     * Immagini PNG dei grafici, generate dal browser dagli stessi SVG del report: servono al file
+     * Word. Ogni immagine è legata all'impronta del disegno, quindi un grafico cambiato non riusa
+     * l'immagine vecchia.
+     */
+    public static function charts(WP_REST_Request $req): array
+    {
+        $id = self::id($req);
+        $imgs = ($req->get_json_params() ?: [])['images'] ?? [];
+        if (!is_array($imgs) || count($imgs) > 60) {
+            throw new RuntimeException('Immagini dei grafici non valide.');
+        }
+        $saved = 0;
+        foreach ($imgs as $key => $data) {
+            if (!preg_match('/^([a-z0-9-]{1,40})@([a-f0-9]{12})$/', (string) $key, $m) || !is_string($data) || !str_starts_with($data, 'data:image/png;base64,')) {
+                continue;
+            }
+            $bin = base64_decode(substr($data, 22), true);
+            if ($bin === false || strlen($bin) > 4 * 1024 * 1024 || substr($bin, 0, 8) !== "\x89PNG\r\n\x1a\n") {
+                continue;
+            }
+            foreach (glob(IR_Store::report_dir($id) . '/chart-' . $m[1] . '-*.png') ?: [] as $old) {
+                @unlink($old);
+            }
+            file_put_contents(IR_Docx::chart_png($id, $m[1], $m[2]), $bin);
+            $saved++;
+        }
+        return ['saved' => $saved];
+    }
+
     public static function docx(WP_REST_Request $req)
     {
         $id = self::id($req);
@@ -546,6 +577,7 @@ final class IR_Rest
         if (empty($state['report']['sections'])) {
             throw new RuntimeException('Report non ancora generato.');
         }
+        $state['id'] = $id;
         $b = new IR_Docx($state, $req->get_param('kind') === 'audit' ? 'audit' : 'cliente');
         $path = $b->build();
         nocache_headers();

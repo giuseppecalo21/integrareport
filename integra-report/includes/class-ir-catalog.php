@@ -136,6 +136,7 @@ final class IR_Catalog
             'C' => ['label' => 'Adeguati Assetti ex art. 2086 c.c.', 'mandatory' => ['S1', 'S3', 'S4', 'S5', 'S9', 'S12', 'S13', 'S18', 'S22'], 'recommended' => ['S7', 'S10', 'S11', 'S14']],
             'D' => ['label' => 'Due diligence per investitore', 'mandatory' => ['S1', 'S2', 'S3', 'S4', 'S5', 'S6', 'S7', 'S9', 'S10', 'S11', 'S16', 'S19', 'S21'], 'recommended' => ['S13', 'S14', 'S15', 'S22']],
             'E' => ['label' => 'Allerta crisi ex art. 3 CCII', 'mandatory' => ['S1', 'S3', 'S5', 'S9', 'S11', 'S12', 'S13', 'S15', 'S22'], 'recommended' => ['S7', 'S14', 'S16', 'S18']],
+            'G' => ['label' => 'Check-up economico-finanziario da banca dati', 'mandatory' => ['S1', 'S3', 'S4', 'S5', 'S21'], 'recommended' => ['S2', 'S6', 'S7', 'S9', 'S16', 'S20', 'S22'], 'checkup' => true],
             'F' => ['label' => 'Altro / personalizzato', 'mandatory' => [], 'recommended' => ['S1', 'S3', 'S4', 'S5', 'S21']],
         ];
     }

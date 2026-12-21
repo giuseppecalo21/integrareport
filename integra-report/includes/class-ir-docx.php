@@ -34,6 +34,7 @@ final class IR_Docx
     private array $citeIndex = [];   // "sid:n" => numero globale
     private array $cites = [];       // numero globale => citazione
     private int $bmId = 1;
+    private array $images = [];      // immagini dei grafici: rId => [percorso, nome nel pacchetto]
 
     private string $kind;
 
@@ -75,7 +76,7 @@ final class IR_Docx
 
         $body = $this->cover() . ($this->audit() ? $this->content_audit($refs) : $this->content_cliente());
         $doc = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
-            . '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">'
+            . '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture">'
             . '<w:body>' . $body . '</w:body></w:document>';
 
         $tmp = wp_tempnam('ir-report.docx');
@@ -90,6 +91,9 @@ final class IR_Docx
         $zip->addFromString('word/settings.xml', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:settings xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:updateFields w:val="true"/><w:defaultTabStop w:val="708"/><w:compat><w:compatSetting w:name="compatibilityMode" w:uri="http://schemas.microsoft.com/office/word" w:val="15"/></w:compat></w:settings>');
         $zip->addFromString('word/header1.xml', $this->header());
         $zip->addFromString('word/footer1.xml', $this->footer());
+        foreach ($this->images as [$path, $name]) {
+            $zip->addFile($path, 'word/media/' . $name);
+        }
         $zip->addFromString('word/_rels/document.xml.rels', $this->doc_rels());
         $zip->close();
         return $tmp;
@@ -265,9 +269,46 @@ final class IR_Docx
                         $out .= $this->table($tables[$b['id']]);
                     }
                     break;
+                case 'chart':
+                    $out .= $this->chart($b);
+                    break;
             }
         }
         return $out;
+    }
+
+    /** Percorso dell'immagine PNG di un grafico, generata dal browser e salvata con l'impronta del disegno. */
+    public static function chart_png(int $reportId, string $id, string $hash): string
+    {
+        return IR_Store::report_dir($reportId) . '/chart-' . preg_replace('/[^a-z0-9-]/', '', $id) . '-' . preg_replace('/[^a-f0-9]/', '', $hash) . '.png';
+    }
+
+    /** Grafico come immagine; se l'immagine non è stata generata il grafico è omesso (i dati restano nelle tabelle). */
+    private function chart(array $c): string
+    {
+        $path = self::chart_png((int) ($this->state['id'] ?? 0), (string) $c['id'], (string) $c['hash']);
+        if (!is_file($path)) {
+            return '';
+        }
+        $n = count($this->images) + 1;
+        $rid = 'rIdImg' . $n;
+        $this->images[$rid] = [$path, "grafico{$n}.png"];
+        $cx = self::CONTENT_W * 635;
+        $cy = (int) round($cx * ((int) $c['h'] / max(1, (int) $c['w'])));
+        $title = self::x((string) $c['title']);
+        $x = $this->para($this->run((string) $c['title'], ['b' => true]), ['keep' => true]);
+        if (!empty($c['subtitle'])) {
+            $x .= $this->para($this->run((string) $c['subtitle']), ['style' => 'IrSmall', 'keep' => true]);
+        }
+        $x .= '<w:p><w:pPr><w:jc w:val="center"/><w:spacing w:before="60" w:after="240"/></w:pPr><w:r><w:drawing>'
+            . '<wp:inline distT="0" distB="0" distL="0" distR="0"><wp:extent cx="' . $cx . '" cy="' . $cy . '"/><wp:docPr id="' . (5000 + $n) . '" name="Grafico ' . $n . '" descr="' . $title . '"/>'
+            . '<wp:cNvGraphicFramePr><a:graphicFrameLocks noChangeAspect="1"/></wp:cNvGraphicFramePr>'
+            . '<a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:pic>'
+            . '<pic:nvPicPr><pic:cNvPr id="' . (5000 + $n) . '" name="grafico' . $n . '.png" descr="' . $title . '"/><pic:cNvPicPr/></pic:nvPicPr>'
+            . '<pic:blipFill><a:blip r:embed="' . $rid . '"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill>'
+            . '<pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="' . $cx . '" cy="' . $cy . '"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr>'
+            . '</pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r></w:p>';
+        return $x;
     }
 
     private int $numCounter = 1;
@@ -343,8 +384,13 @@ final class IR_Docx
             $right .= $this->para($this->run('REPORT DI RIFERIMENTO', ['b' => true, 'color' => self::GRAY, 'sz' => 22]), ['spacing' => [0, 80]]);
         } else {
             $right .= $this->para($this->run('R E P O R T', ['b' => true, 'color' => self::GRAY, 'sz' => 72]), ['spacing' => [0, 120]]);
-            $right .= $this->para($this->run('Analisi Economico-Finanziaria', ['color' => self::BLUE, 'sz' => 28]), ['spacing' => [0, 40]]);
-            $right .= $this->para($this->run('e Strategica', ['color' => self::BLUE, 'sz' => 28]), ['spacing' => [0, 600]]);
+            if (($m['sottotitolo'] ?? '') === 'Check-up Economico-Finanziario') {
+                $right .= $this->para($this->run('Check-up', ['color' => self::BLUE, 'sz' => 28]), ['spacing' => [0, 40]]);
+                $right .= $this->para($this->run('Economico-Finanziario', ['color' => self::BLUE, 'sz' => 28]), ['spacing' => [0, 600]]);
+            } else {
+                $right .= $this->para($this->run('Analisi Economico-Finanziaria', ['color' => self::BLUE, 'sz' => 28]), ['spacing' => [0, 40]]);
+                $right .= $this->para($this->run('e Strategica', ['color' => self::BLUE, 'sz' => 28]), ['spacing' => [0, 600]]);
+            }
             $right .= $this->para($this->run('PREPARATO PER', ['b' => true, 'color' => self::GRAY, 'sz' => 22]), ['spacing' => [0, 80]]);
         }
         $right .= $this->para($this->run($m['ragione_sociale'] ?: '—', ['b' => true, 'color' => self::GRAY, 'sz' => 36]), ['spacing' => [0, 80]]);
@@ -391,8 +437,17 @@ final class IR_Docx
     private function content_cliente(): string
     {
         $m = $this->model;
-        $titles = array_merge(['Premessa metodologica'], array_column($m['sections'], 'title'), ["Documentazione esaminata e perimetro dell'analisi"], $m['appendice'] ? ['Appendice — Prospetti contabili riclassificati e indici'] : [], ['Fonti normative e bibliografia', 'Disclaimer professionale']);
+        $dash = '';
+        foreach ($m['dashboard'] ?? [] as $c) {
+            $dash .= $this->chart($c);
+        }
+        $titles = array_merge($dash !== '' ? ['Cruscotto di sintesi'] : [], ['Premessa metodologica'], array_column($m['sections'], 'title'), ["Documentazione esaminata e perimetro dell'analisi"], $m['appendice'] ? ['Appendice — Prospetti contabili riclassificati e indici'] : [], ['Fonti normative e bibliografia', 'Disclaimer professionale']);
         $x = $this->toc($titles);
+        if ($dash !== '') {
+            $x .= $this->h1('Cruscotto di sintesi');
+            $x .= $this->para($this->run($m['meta']['ragione_sociale'] . " in sintesi: i numeri, gli andamenti e i giudizi principali dell'analisi, calcolati sui dati riportati nel documento."), ['jc' => 'both']);
+            $x .= $dash;
+        }
 
         $x .= $this->h1('Premessa metodologica');
         $x .= $this->blocks($m['premessa']);
@@ -655,6 +710,9 @@ final class IR_Docx
             . '<Relationship Id="rIdT" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/settings" Target="settings.xml"/>'
             . '<Relationship Id="rIdH1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/header" Target="header1.xml"/>'
             . '<Relationship Id="rIdF1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/footer" Target="footer1.xml"/>';
+        foreach ($this->images as $id => [, $name]) {
+            $x .= '<Relationship Id="' . $id . '" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/' . $name . '"/>';
+        }
         foreach ($this->rels as $id => $url) {
             $x .= '<Relationship Id="' . $id . '" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/hyperlink" Target="' . self::x($url) . '" TargetMode="External"/>';
         }
@@ -664,7 +722,7 @@ final class IR_Docx
     private function content_types(): string
     {
         return '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">'
-            . '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/>'
+            . '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Default Extension="png" ContentType="image/png"/>'
             . '<Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/>'
             . '<Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/>'
             . '<Override PartName="/word/numbering.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.numbering+xml"/>'

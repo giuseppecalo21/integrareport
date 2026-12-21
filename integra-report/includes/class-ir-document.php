@@ -351,6 +351,9 @@ final class IR_Document
         $periodTxt = $periods ? (count($periods) > 1 ? 'esercizi ' . reset($periods) . '-' . end($periods) : 'esercizio ' . reset($periods)) : ($profile['esercizi'] ?: 'n.d.');
         $date = IR_Format::date_it((int) ($report['generated_at'] ?? time()));
 
+        // grafici: solo valori già calcolati dal motore, disegnati in SVG
+        $charts = !empty($calc['nodes']) ? new IR_Charts($state, $calc) : null;
+
         // sezioni in ordine, con numerazione progressiva
         $numbering = self::numbering($state);
         $order = array_merge(['S0'], array_values(array_filter(array_keys($catalog), static fn($s) => in_array($s, $state['sections_selected'], true))));
@@ -375,7 +378,11 @@ final class IR_Document
             if (isset($tables['benchmark']) && ($note = IR_Context::benchmark_note($state)) && !in_array($note, $tables['benchmark']['notes'], true)) {
                 $tables['benchmark']['notes'][] = $note;
             }
-            $sections[] = ['id' => $sid, 'num' => $num, 'title' => self::section_title($sid, $num), 'blocks' => self::renumber_blocks($sec['blocks'], (int) $num, $hidden), 'tables' => $tables, 'citations' => $sec['citations'], 'warnings' => $sec['warnings'], 'cite_base' => $citeBase];
+            $blocks = self::renumber_blocks($sec['blocks'], (int) $num, $hidden);
+            if ($charts) {
+                $blocks = self::place_charts($blocks, $charts->forSection($sid));
+            }
+            $sections[] = ['id' => $sid, 'num' => $num, 'title' => self::section_title($sid, $num), 'blocks' => $blocks, 'tables' => $tables, 'citations' => $sec['citations'], 'warnings' => $sec['warnings'], 'cite_base' => $citeBase];
             $citeBase += count($sec['citations']);
         }
 
@@ -401,6 +408,7 @@ final class IR_Document
             'finalita' => $coverFin,
             'finalita_dichiarata' => $finTxt,
             'perimetro_parziale' => (bool) ($missing && $present),
+            'sottotitolo' => !empty($finDef['checkup']) ? 'Check-up Economico-Finanziario' : 'Analisi Economico-Finanziaria e Strategica',
             'studio' => (string) get_option('ir_studio', 'Integra'),
             'sito' => (string) get_option('ir_sito', ''),
             'consulente' => (string) get_option('ir_consulente', ''),
@@ -412,8 +420,21 @@ final class IR_Document
         if ($missing && $present) {
             $premessa[] = self::p('Rispetto al perimetro previsto per questa finalità, il report non comprende le seguenti analisi: ' . implode('; ', $missing) . '. Il documento copre pertanto solo in parte tale perimetro e non può essere utilizzato come valutazione completa ai fini della finalità indicata.');
         }
+        $checkup = !empty($finDef['checkup']);
+        $dbDates = [];
+        foreach ($state['files'] as $f) {
+            if (IR_Openapi::is_db_slot($f['slot'] ?? '')) {
+                $dbDates[] = IR_Format::date_it((int) ($f['uploaded_at'] ?? 0));
+            }
+        }
+        if ($checkup) {
+            $premessa[] = self::p('Il check-up è stato condotto sui dati del Registro delle Imprese e sui bilanci depositati dall\'impresa, nella forma elaborata da una banca dati commerciale' . ($dbDates ? ' consultata il ' . implode(' e il ', array_unique($dbDates)) : '') . ($periods ? ', per ' . $periodTxt : '') . '. Non sono stati esaminati documenti interni: il quadro descrive l\'impresa come appare dai dati pubblici dell\'ultimo bilancio disponibile e non la situazione dell\'esercizio in corso.');
+            $premessa[] = self::p('I valori di bilancio sono stati sottoposti, esercizio per esercizio, a controlli di quadratura (totali dell\'attivo e del passivo, risultato operativo, risultato prima delle imposte, utile) prima di essere utilizzati. Dove la banca dati riporta voci accorpate, il dettaglio non ricavabile con certezza è indicato come non valutabile.');
+            $premessa[] = ['type' => 'h2', 'inline' => [['t' => 'text', 'v' => 'Approfondimenti possibili']]];
+            $premessa[] = self::p('Con la documentazione interna dell\'impresa l\'analisi può essere estesa a: andamento dei rapporti bancari (Centrale Rischi), indicatori della crisi d\'impresa previsti dal Codice della crisi, sostenibilità prospettica del debito (DSCR), gestione del circolante su scadenziari di clienti e fornitori, situazione economica dell\'esercizio in corso e adeguatezza degli assetti organizzativi.');
+        }
         $premessa = array_merge($premessa, [
-            self::p("L'analisi è stata condotta sulla base della documentazione fornita dalla committente e delle informazioni rese disponibili durante l'attività consulenziale. L'elenco dei documenti esaminati è riportato nella sezione \"Documentazione esaminata e perimetro dell'analisi\"."),
+            self::p($checkup ? "Le fonti utilizzate sono riportate nella sezione \"Documentazione esaminata e perimetro dell'analisi\"." : "L'analisi è stata condotta sulla base della documentazione fornita dalla committente e delle informazioni rese disponibili durante l'attività consulenziale. L'elenco dei documenti esaminati è riportato nella sezione \"Documentazione esaminata e perimetro dell'analisi\"."),
             ['type' => 'h2', 'inline' => [['t' => 'text', 'v' => 'Metodologia applicata']]],
             self::p("L'analisi si articola in sezioni modulari, ciascuna sviluppata solo qualora la documentazione necessaria fosse disponibile e di qualità adeguata. Le formule e i criteri di calcolo applicati seguono:"),
             self::ul([
@@ -425,7 +446,9 @@ final class IR_Document
                 'la normativa specifica per la Regione Siciliana in materia di agevolazioni (ZES Unica, IRFIS, leggi regionali vigenti).',
             ]),
             ['type' => 'h2', 'inline' => [['t' => 'text', 'v' => 'Tracciabilità dei dati e dei calcoli']]],
-            self::p("Ogni dato numerico è stato tratto dai documenti esaminati, con registrazione del documento, della pagina e del passaggio di riferimento; ogni indicatore è stato calcolato con formula esplicita, senza stime né arrotondamenti intermedi. I valori dei prospetti contabili sono quelli degli schemi ufficiali di bilancio; per gli esercizi i cui saldi sono stati riesposti nel bilancio successivo sono stati utilizzati i saldi riesposti. Gli schemi riclassificati sono stati sottoposti a controlli di quadratura con i totali di bilancio. Il dettaglio di formule, fonti e controlli è conservato nel fascicolo di lavoro dello studio."),
+            self::p($checkup
+                ? "Ogni dato numerico è stato tratto dalle fonti indicate, con registrazione della fonte e della voce di riferimento; ogni indicatore è stato calcolato con formula esplicita, senza stime né arrotondamenti intermedi. I valori riclassificati dalla banca dati sono stati ricondotti alle voci dello schema civilistico e sottoposti a controlli di quadratura. Il dettaglio di formule, fonti e controlli è conservato nel fascicolo di lavoro dello studio."
+                : "Ogni dato numerico è stato tratto dai documenti esaminati, con registrazione del documento, della pagina e del passaggio di riferimento; ogni indicatore è stato calcolato con formula esplicita, senza stime né arrotondamenti intermedi. I valori dei prospetti contabili sono quelli degli schemi ufficiali di bilancio; per gli esercizi i cui saldi sono stati riesposti nel bilancio successivo sono stati utilizzati i saldi riesposti. Gli schemi riclassificati sono stati sottoposti a controlli di quadratura con i totali di bilancio. Il dettaglio di formule, fonti e controlli è conservato nel fascicolo di lavoro dello studio."),
             ['type' => 'h2', 'inline' => [['t' => 'text', 'v' => 'Limitazioni']]],
             self::p("Per ogni indicatore o sezione che non è stato possibile sviluppare per assenza o incompletezza di documentazione è riportata la dicitura \"Dato non valutabile per assenza di documentazione specifica\" oppure \"non valutabile\". Nessun dato è stato inventato, stimato per analogia o desunto in via presuntiva."),
             self::p('Il presente report ha valore esclusivamente consulenziale e gestionale. Non costituisce certificazione di bilancio, revisione legale dei conti, parere legale o fiscale vincolante. Le valutazioni espresse sono frutto di analisi tecnica condotta in buona fede sulla base delle informazioni disponibili alla data di emissione.'),
@@ -433,6 +456,7 @@ final class IR_Document
 
         return [
             'meta' => $meta,
+            'dashboard' => $charts && $sections ? $charts->dashboard() : [],
             'premessa' => $premessa,
             'sections' => $sections,
             'documentazione' => self::documentazione($state, $sections, $missing),
@@ -443,6 +467,30 @@ final class IR_Document
             'disclaimer' => self::disclaimer($state),
             'appendices' => self::appendices($state, $sections),
         ];
+    }
+
+    /** Inserisce ogni grafico subito dopo la tabella a cui si riferisce, altrimenti in fondo al capitolo. */
+    public static function place_charts(array $blocks, array $charts): array
+    {
+        foreach ($charts as $c) {
+            $pos = null;
+            foreach ($blocks as $i => $b) {
+                if ($c['anchor'] && ($b['type'] ?? '') === 'table' && ($b['id'] ?? '') === $c['anchor']) {
+                    $pos = $i + 1;
+                    // dopo eventuali altri grafici già inseriti dopo la stessa tabella
+                    while (isset($blocks[$pos]) && ($blocks[$pos]['type'] ?? '') === 'chart') {
+                        $pos++;
+                    }
+                    break;
+                }
+            }
+            if ($pos === null) {
+                $blocks[] = $c;
+            } else {
+                array_splice($blocks, $pos, 0, [$c]);
+            }
+        }
+        return $blocks;
     }
 
     /**

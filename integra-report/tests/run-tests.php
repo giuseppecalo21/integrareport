@@ -509,5 +509,38 @@ $mix['extraction']['candidates'][1]['slot'] = 'A8';
 $rm = IR_Dataset::resolve($mix)['CE_B7@2024'];
 check('A7 e A8 discordi: prevale il bilancio voce per voce (A7), resta da verificare', $rm['value'] == 2548234 && $rm['auto']['rule'] === 'banca_dati_dettaglio' && $rm['status'] === 'to_verify' && !empty($rm['db_only']));
 
+
+echo "Grafici del report\n";
+$ch8 = new IR_Charts($s8, $k8);
+$dash8 = $ch8->dashboard();
+check('cruscotto: riquadri, andamenti, margini, pagella e struttura', array_column($dash8, 'id') === ['dash-tiles', 'dash-trend', 'dash-margini', 'dash-pagella', 'dash-struttura']);
+check('ogni grafico è un SVG ben formato con impronta', !array_filter($dash8, function ($c) { $d = new DOMDocument(); return !@$d->loadXML($c['svg']) || !preg_match('/^[a-f0-9]{12}$/', $c['hash']); }));
+check('riquadri: valore e variazione sull\'esercizio precedente', str_contains($dash8[0]['svg'], '3,67 mln €') && str_contains($dash8[0]['svg'], '+6,8% sul 2023'));
+check('pagella: giudizi con icona e testo, mai solo colore', str_contains($dash8[3]['svg'], 'Attenzione') && str_contains($dash8[3]['svg'], '✓'));
+$s4 = $ch8->forSection('S4');
+check('cascata dal valore della produzione all\'utile con le sole voci del motore', $s4[0]['id'] === 'S4-ponte' && str_contains($s4[0]['svg'], '338 mila') && $s4[0]['anchor'] === 'ce_va');
+$blk = IR_Document::place_charts([['type' => 'p', 'inline' => []], ['type' => 'table', 'id' => 'ce_va'], ['type' => 'p', 'inline' => []]], $s4);
+check('grafici inseriti subito dopo la tabella di riferimento, nell\'ordine', array_column($blk, 'type') === ['p', 'table', 'chart', 'chart', 'p'] && $blk[2]['id'] === 'S4-ponte');
+$noz = (new IR_Charts($s8, $k8))->forSection('S7');
+check('nessun grafico se l\'indicatore non è calcolabile (Z-Score senza riserve di utili)', $noz === []);
+$stD = $state;
+$stD['id'] = 4242;
+$mD = IR_Document::build($stD);
+$first = $mD['dashboard'][0];
+@mkdir(dirname(IR_Docx::chart_png(4242, $first['id'], $first['hash'])), 0777, true);
+$png = base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==');
+file_put_contents(IR_Docx::chart_png(4242, $first['id'], $first['hash']), $png);
+$pathD = (new IR_Docx($stD, 'cliente'))->build();
+$zD = new ZipArchive();
+$zD->open($pathD);
+$xmlD = $zD->getFromName('word/document.xml');
+$relD = $zD->getFromName('word/_rels/document.xml.rels');
+$okD = $zD->locateName('word/media/grafico1.png') !== false && str_contains($xmlD, 'r:embed="rIdImg1"') && str_contains($relD, 'media/grafico1.png') && str_contains($zD->getFromName('[Content_Types].xml'), 'image/png');
+$domD = new DOMDocument();
+$okD = $okD && @$domD->loadXML($xmlD) && str_contains($xmlD, 'Cruscotto di sintesi');
+$zD->close();
+@unlink($pathD);
+check('Word: cruscotto con l\'immagine del grafico, relazione e tipo di contenuto corretti', $okD);
+
 echo "\n$ok superati, $fail falliti\n";
 exit($fail ? 1 : 0);

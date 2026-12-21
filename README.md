@@ -101,6 +101,15 @@ Regole, tutte deterministiche (nessuna chiamata all'AI):
 
 Configurazione: in `wp-config.php` `define('INTEGRA_REPORT_OPENAPI_KEY', '…');` (oppure il campo Token in **Impostazioni**), poi servizio e prezzo per consultazione. Se la banca dati risponde in modo asincrono, l'interfaccia propone "Controlla di nuovo" (nessun nuovo addebito).
 
+## Grafici e cruscotto di sintesi
+
+Ogni report si apre con un **cruscotto di sintesi**: i numeri chiave dell'ultimo esercizio con variazione e andamento, ricavi/EBITDA/utile negli esercizi, margini, la "pagella" degli indicatori (giudizio con icona e testo rispetto alla soglia) e la composizione di impieghi e fonti. Nei capitoli i grafici compaiono subito dopo la tabella a cui si riferiscono: struttura patrimoniale anno per anno (§3), dal valore della produzione all'utile e andamento (§4), margini, liquidità e pagella (§5), Z-Score sulle aree di rischio (§7), PFN (§9), capitale circolante (§16), scala del rating (§21).
+
+- I grafici usano **solo valori già calcolati dal motore**: nessun numero nuovo; se un indicatore non è valutabile, il grafico non compare.
+- Sono disegnati in SVG dal server (classe `IR_Charts`) con regole fisse: una sola scala per grafico, palette categoriale validata per il daltonismo (al massimo tre serie insieme), colori di stato sempre accompagnati da icona e testo, etichette selettive.
+- Nel **file Word** i grafici sono immagini: al download il browser converte gli stessi SVG in PNG ad alta risoluzione e li invia al server (`POST /reports/{id}/charts`), legate all'impronta del disegno. Nella **stampa / PDF** sono gli stessi SVG.
+- Finalità **G — Check-up economico-finanziario da banca dati**: capitoli scelti per i dati delle schede A7/A8, copertina "Check-up Economico-Finanziario", premessa che dichiara fonti, data della consultazione e controlli di quadratura, e un paragrafo sugli approfondimenti possibili con la documentazione interna.
+
 ## Parametri normativi
 
 Soglie, benchmark di settore, aliquote ZES, soglie CCII e tabella del rating sono raccolti in `includes/class-ir-params.php` (valori della skill, normativa aggiornata a **maggio 2026**). Si aggiornano senza toccare il codice da **Impostazioni › Parametri normativi** inserendo solo le chiavi da modificare in JSON. Ogni report riporta la versione dei parametri usata.
