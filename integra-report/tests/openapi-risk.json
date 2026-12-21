@@ -1,0 +1,1521 @@
+{
+ "data": {
+  "company_id": "60d1bfc731177b0a092cdfc1",
+  "data": {
+   "financial_details": {
+    "alerts": {
+     "directors_analysis_suggested": false,
+     "has_directors_with_crisis_position": false
+    },
+    "negativities": {
+     "bankruptcy_proceeding_date": null,
+     "first_protest_date": null,
+     "has_bankruptcy_proceedings": false,
+     "has_bankruptcy_proceedings_on_manager": false,
+     "has_foreclosures": false,
+     "has_insolvency_procedures": false,
+     "has_past_events": false,
+     "has_past_insolvency_procedures": false,
+     "has_protests": false,
+     "has_protests_on_manager": false,
+     "insolvency_procedure_date": null,
+     "insolvency_procedure_type": "",
+     "last_protest_date": null,
+     "past_insolvency_procedure_description": "",
+     "protests_number": 0
+    },
+    "registry": {
+     "last_update_at": "2026-04-07",
+     "ateco2007": "621000",
+     "ateco_description": "Attività di programmazione informatica",
+     "employees_number": 15,
+     "legal_form": "SP",
+     "organization_name": "ACME SOFTWARE S.P.A.",
+     "web_site": "https://www.example.com/"
+    }
+   },
+   "financial_report": [
+    {
+     "balance_check": "OK",
+     "balance_check_details": "bilancio corretto",
+     "balance_closed_at": "2024-12-31",
+     "balance_year": "2024",
+     "month_period": 12,
+     "balance_sheet": [
+      {
+       "group_composition_index": 0,
+       "group": "SP",
+       "group_value": 231528,
+       "label": "Immobilizzazioni materiali"
+      },
+      {
+       "group_composition_index": 0,
+       "group": "SP",
+       "group_value": 111195,
+       "label": "Immobilizzazioni immateriali"
+      },
+      {
+       "group_composition_index": 0,
+       "group": "SP",
+       "group_value": 0,
+       "label": "Immobilizzazioni finanziarie"
+      },
+      {
+       "group_composition_index": 0,
+       "group": "SP",
+       "group_value": 0,
+       "label": "di cui partecipazioni"
+      },
+      {
+       "group_composition_index": 0,
+       "group": "SP",
+       "group_value": 342723,
+       "label": "ATTIVO IMMOBILIZZATO"
+      },
+      {
+       "group_composition_index": 0,
+       "group": "SP",
+       "group_value": 0,
+       "label": "Rimanenze"
+      },
+      {
+       "group_composition_index": 0,
+       "group": "SP",
+       "group_value": 0,
+       "label": "di cui immobilizzi destinati alla vendita"
+      },
+      {
+       "group_composition_index": 0,
+       "group": "SP",
+       "group_value": 33495,
+       "label": "Crediti"
+      },
+      {
+       "group_composition_index": 0,
+       "group": "SP",
+       "group_value": 10861,
+       "label": "di cui verso clienti"
+      },
+      {
+       "group_composition_index": 0,
+       "group": "SP",
+       "group_value": 0,
+       "label": "di cui verso soci o intergruppo"
+      },
+      {
+       "group_composition_index": 0,
+       "group": "SP",
+       "group_value": 0,
+       "label": "Attività finanzarie"
+      },
+      {
+       "group_composition_index": 0,
+       "group": "SP",
+       "group_value": 287723,
+       "label": "Ratei e risconti"
+      },
+      {
+       "group_composition_index": 0,
+       "group": "SP",
+       "group_value": 454462,
+       "label": "Liquidità"
+      },
+      {
+       "group_composition_index": 0,
+       "group": "SP",
+       "group_value": 775680,
+       "label": "ATTIVO CIRCOLANTE"
+      },
+      {
+       "group_composition_index": 0,
+       "group": "SP",
+       "group_value": 1118403,
+       "label": "TOTALE ATTIVO"
+      },
+      {
+       "group_composition_index": 0,
+       "group": "SP",
+       "group_value": 85255,
+       "label": "Capitale e riserve indivisibili"
+      },
+      {
+       "group_composition_index": 0,
+       "group": "SP",
+       "group_value": 0,
+       "label": "Utili esercizi precedenti"
+      },
+      {
+       "group_composition_index": 0,
+       "group": "SP",
+       "group_value": 338315,
+       "label": "Risultato d`esercizio"
+      },
+      {
+       "group_composition_index": 0,
+       "group": "SP",
+       "group_value": 423570,
+       "label": "PATRIMONIO NETTO"
+      },
+      {
+       "group_composition_index": 0,
+       "group": "SP",
+       "group_value": 77897,
+       "label": "TFR"
+      },
+      {
+       "group_composition_index": 0,
+       "group": "SP",
+       "group_value": 0,
+       "label": "Fondi per rischi e oneri"
+      },
+      {
+       "group_composition_index": 0,
+       "group": "SP",
+       "group_value": 4890,
+       "label": "Debiti oltre il b.t."
+      },
+      {
+       "group_composition_index": 0,
+       "group": "SP",
+       "group_value": 0,
+       "label": "di cui verso banche"
+      },
+      {
+       "group_composition_index": 0,
+       "group": "SP",
+       "group_value": 0,
+       "label": "di cui verso soci o intergruppo"
+      },
+      {
+       "group_composition_index": 0,
+       "group": "SP",
+       "group_value": 0,
+       "label": "di cui previdenziali"
+      },
+      {
+       "group_composition_index": 0,
+       "group": "SP",
+       "group_value": 0,
+       "label": "di cui tributari"
+      },
+      {
+       "group_composition_index": 0,
+       "group": "SP",
+       "group_value": 82787,
+       "label": "PASSIVO CONSOLIDATO"
+      },
+      {
+       "group_composition_index": 0,
+       "group": "SP",
+       "group_value": 506357,
+       "label": "RISORSE PERMANENTI"
+      },
+      {
+       "group_composition_index": 0,
+       "group": "SP",
+       "group_value": 503889,
+       "label": "Debiti Correnti"
+      },
+      {
+       "group_composition_index": 0,
+       "group": "SP",
+       "group_value": 1882,
+       "label": "di cui verso banche"
+      },
+      {
+       "group_composition_index": 0,
+       "group": "SP",
+       "group_value": 400018,
+       "label": "di cui verso fornitori"
+      },
+      {
+       "group_composition_index": 0,
+       "group": "SP",
+       "group_value": 0,
+       "label": "di cui verso soci o intergruppo"
+      },
+      {
+       "group_composition_index": 0,
+       "group": "SP",
+       "group_value": 23950,
+       "label": "di cui previdenziali"
+      },
+      {
+       "group_composition_index": 0,
+       "group": "SP",
+       "group_value": 25031,
+       "label": "di cui tributari"
+      },
+      {
+       "group_composition_index": 0,
+       "group": "SP",
+       "group_value": 108157,
+       "label": "Ratei e risconti"
+      },
+      {
+       "group_composition_index": 0,
+       "group": "SP",
+       "group_value": 612046,
+       "label": "PASSIVO CORRENTE"
+      },
+      {
+       "group_composition_index": 0,
+       "group": "SP",
+       "group_value": 1118403,
+       "label": "TOTALE PASSIVO"
+      }
+     ],
+     "balance_sheet_mcc": [
+      {
+       "group_composition_index": 0,
+       "group": "SPMCC",
+       "group_value": 0,
+       "label": "Crediti verso soci per versamenti ancora dovuti"
+      },
+      {
+       "group_composition_index": 0,
+       "group": "SPMCC",
+       "group_value": 29498,
+       "label": "Crediti esigibili entro l'esercizio successivo"
+      },
+      {
+       "group_composition_index": 0,
+       "group": "SPMCC",
+       "group_value": 2865,
+       "label": "Crediti esigibili oltre l'esercizio successivo"
+      }
+     ],
+     "profile_and_loss_account": [
+      {
+       "group_composition_index": 0,
+       "group": "CE",
+       "group_value": 3671995,
+       "label": "RICAVI VENDITE E PRESTAZIONI"
+      },
+      {
+       "group_composition_index": 0,
+       "group": "CE",
+       "group_value": 0,
+       "label": "Variazione semilavorati e prodotti"
+      },
+      {
+       "group_composition_index": 0,
+       "group": "CE",
+       "group_value": 0,
+       "label": "Lavori in corso"
+      },
+      {
+       "group_composition_index": 0,
+       "group": "CE",
+       "group_value": 0,
+       "label": "Incrementi immobiliz. per lavori interni"
+      },
+      {
+       "group_composition_index": 0,
+       "group": "CE",
+       "group_value": 16823,
+       "label": "Altri ricavi e proventi"
+      },
+      {
+       "group_composition_index": 0,
+       "group": "CE",
+       "group_value": 3688818,
+       "label": "VALORE DELLA PRODUZIONE"
+      },
+      {
+       "group_composition_index": 0,
+       "group": "CE",
+       "group_value": 23224,
+       "label": "Materie prime, sussidiarie,di consumo"
+      },
+      {
+       "group_composition_index": 0,
+       "group": "CE",
+       "group_value": 0,
+       "label": "Var rim mat prime e merci"
+      },
+      {
+       "group_composition_index": 0,
+       "group": "CE",
+       "group_value": 2621697,
+       "label": "Costi per servizi"
+      },
+      {
+       "group_composition_index": 0,
+       "group": "CE",
+       "group_value": 1043897,
+       "label": "VALORE AGGIUNTO"
+      },
+      {
+       "group_composition_index": 0,
+       "group": "CE",
+       "group_value": 617428,
+       "label": "Costi del personale"
+      },
+      {
+       "group_composition_index": 0,
+       "group": "CE",
+       "group_value": 426469,
+       "label": "RISULTATO OPERATIVO LORDO"
+      },
+      {
+       "group_composition_index": 0,
+       "group": "CE",
+       "group_value": 45895,
+       "label": "Ammortamenti"
+      },
+      {
+       "group_composition_index": 0,
+       "group": "CE",
+       "group_value": 0,
+       "label": "Altre svalutazioni delle immobilizzazioni"
+      },
+      {
+       "group_composition_index": 0,
+       "group": "CE",
+       "group_value": 0,
+       "label": "Svalutazione del circolante e diverse"
+      },
+      {
+       "group_composition_index": 0,
+       "group": "CE",
+       "group_value": 0,
+       "label": "Accantonamenti per rischi e oneri diversi"
+      },
+      {
+       "group_composition_index": 0,
+       "group": "CE",
+       "group_value": 24476,
+       "label": "Oneri diversi di gestione"
+      },
+      {
+       "group_composition_index": 0,
+       "group": "CE",
+       "group_value": 356098,
+       "label": "RISULTATO OPERATIVO"
+      },
+      {
+       "group_composition_index": 0,
+       "group": "CE",
+       "group_value": 0,
+       "label": "Proventi finanziari"
+      },
+      {
+       "group_composition_index": 0,
+       "group": "CE",
+       "group_value": 458,
+       "label": "Interessi e altri oneri finanziari"
+      },
+      {
+       "group_composition_index": 0,
+       "group": "CE",
+       "group_value": -390,
+       "label": "Utile/perdita su cambi"
+      },
+      {
+       "group_composition_index": 0,
+       "group": "CE",
+       "group_value": 355250,
+       "label": "RISULTATO CORRENTE"
+      },
+      {
+       "group_composition_index": 0,
+       "group": "CE",
+       "group_value": 0,
+       "label": "Oneri straordinari e svalutazioni di attività finanziarie"
+      },
+      {
+       "group_composition_index": 0,
+       "group": "CE",
+       "group_value": 0,
+       "label": "Proventi straordinari e rivalutazioni di attività finanziarie"
+      },
+      {
+       "group_composition_index": 0,
+       "group": "CE",
+       "group_value": 355250,
+       "label": "RISULTATO ANTE IMPOSTE"
+      },
+      {
+       "group_composition_index": 0,
+       "group": "CE",
+       "group_value": 16935,
+       "label": "Imposte sul reddito"
+      },
+      {
+       "group_composition_index": 0,
+       "group": "CE",
+       "group_value": 338315,
+       "label": "RISULTATO D'ESERCIZIO"
+      },
+      {
+       "group_composition_index": 0,
+       "group": "CE",
+       "group_value": 0,
+       "label": "NUMERO DIPENDENTI"
+      }
+     ],
+     "profile_and_loss_account_mcc": [
+      {
+       "group_composition_index": 0,
+       "group": "CEMCC",
+       "group_value": 45895,
+       "label": "Totale ammortamenti e svalutazioni"
+      },
+      {
+       "group_composition_index": 0,
+       "group": "CEMCC",
+       "group_value": 3332720,
+       "label": "Totale costi della produzione"
+      },
+      {
+       "group_composition_index": 0,
+       "group": "CEMCC",
+       "group_value": 0,
+       "label": "Totale delle rettifiche di valore di attività finanziarie"
+      },
+      {
+       "group_composition_index": 0,
+       "group": "CEMCC",
+       "group_value": 73463,
+       "label": "Spese per godimento beni di terzi"
+      },
+      {
+       "group_composition_index": 0,
+       "group": "CEMCC",
+       "group_value": 33574,
+       "label": "Ammortamento delle immobilizzazioni immateriali"
+      },
+      {
+       "group_composition_index": 0,
+       "group": "CEMCC",
+       "group_value": 12321,
+       "label": "Ammortamento delle immobilizzazioni materiali"
+      }
+     ]
+    },
+    {
+     "balance_check": "OK",
+     "balance_check_details": "bilancio corretto",
+     "balance_closed_at": "2023-12-31",
+     "balance_year": "2023",
+     "month_period": null,
+     "balance_sheet": [
+      {
+       "group_composition_index": 0,
+       "group": "SP",
+       "group_value": 233412,
+       "label": "Immobilizzazioni materiali"
+      },
+      {
+       "group_composition_index": 0,
+       "group": "SP",
+       "group_value": 115939,
+       "label": "Immobilizzazioni immateriali"
+      },
+      {
+       "group_composition_index": 0,
+       "group": "SP",
+       "group_value": 0,
+       "label": "Immobilizzazioni finanziarie"
+      },
+      {
+       "group_composition_index": 0,
+       "group": "SP",
+       "group_value": 0,
+       "label": "di cui partecipazioni"
+      },
+      {
+       "group_composition_index": 0,
+       "group": "SP",
+       "group_value": 349351,
+       "label": "ATTIVO IMMOBILIZZATO"
+      },
+      {
+       "group_composition_index": 0,
+       "group": "SP",
+       "group_value": 0,
+       "label": "Rimanenze"
+      },
+      {
+       "group_composition_index": 0,
+       "group": "SP",
+       "group_value": 0,
+       "label": "di cui immobilizzi destinati alla vendita"
+      },
+      {
+       "group_composition_index": 0,
+       "group": "SP",
+       "group_value": 122903,
+       "label": "Crediti"
+      },
+      {
+       "group_composition_index": 0,
+       "group": "SP",
+       "group_value": 10752,
+       "label": "di cui verso clienti"
+      },
+      {
+       "group_composition_index": 0,
+       "group": "SP",
+       "group_value": 0,
+       "label": "di cui verso soci o intergruppo"
+      },
+      {
+       "group_composition_index": 0,
+       "group": "SP",
+       "group_value": 0,
+       "label": "Attività finanzarie"
+      },
+      {
+       "group_composition_index": 0,
+       "group": "SP",
+       "group_value": 267424,
+       "label": "Ratei e risconti"
+      },
+      {
+       "group_composition_index": 0,
+       "group": "SP",
+       "group_value": 547320,
+       "label": "Liquidità"
+      },
+      {
+       "group_composition_index": 0,
+       "group": "SP",
+       "group_value": 937647,
+       "label": "ATTIVO CIRCOLANTE"
+      },
+      {
+       "group_composition_index": 0,
+       "group": "SP",
+       "group_value": 1286998,
+       "label": "TOTALE ATTIVO"
+      },
+      {
+       "group_composition_index": 0,
+       "group": "SP",
+       "group_value": 89964,
+       "label": "Capitale e riserve indivisibili"
+      },
+      {
+       "group_composition_index": 0,
+       "group": "SP",
+       "group_value": 0,
+       "label": "Utili esercizi precedenti"
+      },
+      {
+       "group_composition_index": 0,
+       "group": "SP",
+       "group_value": -4710,
+       "label": "Risultato d`esercizio"
+      },
+      {
+       "group_composition_index": 0,
+       "group": "SP",
+       "group_value": 85254,
+       "label": "PATRIMONIO NETTO"
+      },
+      {
+       "group_composition_index": 0,
+       "group": "SP",
+       "group_value": 62803,
+       "label": "TFR"
+      },
+      {
+       "group_composition_index": 0,
+       "group": "SP",
+       "group_value": 0,
+       "label": "Fondi per rischi e oneri"
+      },
+      {
+       "group_composition_index": 0,
+       "group": "SP",
+       "group_value": 14632,
+       "label": "Debiti oltre il b.t."
+      },
+      {
+       "group_composition_index": 0,
+       "group": "SP",
+       "group_value": 0,
+       "label": "di cui verso banche"
+      },
+      {
+       "group_composition_index": 0,
+       "group": "SP",
+       "group_value": 0,
+       "label": "di cui verso soci o intergruppo"
+      },
+      {
+       "group_composition_index": 0,
+       "group": "SP",
+       "group_value": 0,
+       "label": "di cui previdenziali"
+      },
+      {
+       "group_composition_index": 0,
+       "group": "SP",
+       "group_value": 0,
+       "label": "di cui tributari"
+      },
+      {
+       "group_composition_index": 0,
+       "group": "SP",
+       "group_value": 77435,
+       "label": "PASSIVO CONSOLIDATO"
+      },
+      {
+       "group_composition_index": 0,
+       "group": "SP",
+       "group_value": 162689,
+       "label": "RISORSE PERMANENTI"
+      },
+      {
+       "group_composition_index": 0,
+       "group": "SP",
+       "group_value": 1046385,
+       "label": "Debiti Correnti"
+      },
+      {
+       "group_composition_index": 0,
+       "group": "SP",
+       "group_value": 1991,
+       "label": "di cui verso banche"
+      },
+      {
+       "group_composition_index": 0,
+       "group": "SP",
+       "group_value": 927707,
+       "label": "di cui verso fornitori"
+      },
+      {
+       "group_composition_index": 0,
+       "group": "SP",
+       "group_value": 0,
+       "label": "di cui verso soci o intergruppo"
+      },
+      {
+       "group_composition_index": 0,
+       "group": "SP",
+       "group_value": 22135,
+       "label": "di cui previdenziali"
+      },
+      {
+       "group_composition_index": 0,
+       "group": "SP",
+       "group_value": 45089,
+       "label": "di cui tributari"
+      },
+      {
+       "group_composition_index": 0,
+       "group": "SP",
+       "group_value": 77924,
+       "label": "Ratei e risconti"
+      },
+      {
+       "group_composition_index": 0,
+       "group": "SP",
+       "group_value": 1124309,
+       "label": "PASSIVO CORRENTE"
+      },
+      {
+       "group_composition_index": 0,
+       "group": "SP",
+       "group_value": 1286998,
+       "label": "TOTALE PASSIVO"
+      }
+     ],
+     "balance_sheet_mcc": [
+      {
+       "group_composition_index": 0,
+       "group": "SPMCC",
+       "group_value": 0,
+       "label": "Crediti verso soci per versamenti ancora dovuti"
+      },
+      {
+       "group_composition_index": 0,
+       "group": "SPMCC",
+       "group_value": 120036,
+       "label": "Crediti esigibili entro l'esercizio successivo"
+      },
+      {
+       "group_composition_index": 0,
+       "group": "SPMCC",
+       "group_value": 2865,
+       "label": "Crediti esigibili oltre l'esercizio successivo"
+      }
+     ],
+     "profile_and_loss_account": [
+      {
+       "group_composition_index": 0,
+       "group": "CE",
+       "group_value": 3438271,
+       "label": "RICAVI VENDITE E PRESTAZIONI"
+      },
+      {
+       "group_composition_index": 0,
+       "group": "CE",
+       "group_value": 0,
+       "label": "Variazione semilavorati e prodotti"
+      },
+      {
+       "group_composition_index": 0,
+       "group": "CE",
+       "group_value": 0,
+       "label": "Lavori in corso"
+      },
+      {
+       "group_composition_index": 0,
+       "group": "CE",
+       "group_value": 0,
+       "label": "Incrementi immobiliz. per lavori interni"
+      },
+      {
+       "group_composition_index": 0,
+       "group": "CE",
+       "group_value": 13655,
+       "label": "Altri ricavi e proventi"
+      },
+      {
+       "group_composition_index": 0,
+       "group": "CE",
+       "group_value": 3451926,
+       "label": "VALORE DELLA PRODUZIONE"
+      },
+      {
+       "group_composition_index": 0,
+       "group": "CE",
+       "group_value": 5974,
+       "label": "Materie prime, sussidiarie,di consumo"
+      },
+      {
+       "group_composition_index": 0,
+       "group": "CE",
+       "group_value": 0,
+       "label": "Var rim mat prime e merci"
+      },
+      {
+       "group_composition_index": 0,
+       "group": "CE",
+       "group_value": 2772450,
+       "label": "Costi per servizi"
+      },
+      {
+       "group_composition_index": 0,
+       "group": "CE",
+       "group_value": 673502,
+       "label": "VALORE AGGIUNTO"
+      },
+      {
+       "group_composition_index": 0,
+       "group": "CE",
+       "group_value": 565291,
+       "label": "Costi del personale"
+      },
+      {
+       "group_composition_index": 0,
+       "group": "CE",
+       "group_value": 108211,
+       "label": "RISULTATO OPERATIVO LORDO"
+      },
+      {
+       "group_composition_index": 0,
+       "group": "CE",
+       "group_value": 48321,
+       "label": "Ammortamenti"
+      },
+      {
+       "group_composition_index": 0,
+       "group": "CE",
+       "group_value": 0,
+       "label": "Altre svalutazioni delle immobilizzazioni"
+      },
+      {
+       "group_composition_index": 0,
+       "group": "CE",
+       "group_value": 0,
+       "label": "Svalutazione del circolante e diverse"
+      },
+      {
+       "group_composition_index": 0,
+       "group": "CE",
+       "group_value": 0,
+       "label": "Accantonamenti per rischi e oneri diversi"
+      },
+      {
+       "group_composition_index": 0,
+       "group": "CE",
+       "group_value": 50672,
+       "label": "Oneri diversi di gestione"
+      },
+      {
+       "group_composition_index": 0,
+       "group": "CE",
+       "group_value": 9218,
+       "label": "RISULTATO OPERATIVO"
+      },
+      {
+       "group_composition_index": 0,
+       "group": "CE",
+       "group_value": 0,
+       "label": "Proventi finanziari"
+      },
+      {
+       "group_composition_index": 0,
+       "group": "CE",
+       "group_value": 452,
+       "label": "Interessi e altri oneri finanziari"
+      },
+      {
+       "group_composition_index": 0,
+       "group": "CE",
+       "group_value": -2795,
+       "label": "Utile/perdita su cambi"
+      },
+      {
+       "group_composition_index": 0,
+       "group": "CE",
+       "group_value": 5971,
+       "label": "RISULTATO CORRENTE"
+      },
+      {
+       "group_composition_index": 0,
+       "group": "CE",
+       "group_value": 0,
+       "label": "Oneri straordinari e svalutazioni di attività finanziarie"
+      },
+      {
+       "group_composition_index": 0,
+       "group": "CE",
+       "group_value": 0,
+       "label": "Proventi straordinari e rivalutazioni di attività finanziarie"
+      },
+      {
+       "group_composition_index": 0,
+       "group": "CE",
+       "group_value": 5971,
+       "label": "RISULTATO ANTE IMPOSTE"
+      },
+      {
+       "group_composition_index": 0,
+       "group": "CE",
+       "group_value": 10681,
+       "label": "Imposte sul reddito"
+      },
+      {
+       "group_composition_index": 0,
+       "group": "CE",
+       "group_value": -4710,
+       "label": "RISULTATO D'ESERCIZIO"
+      },
+      {
+       "group_composition_index": 0,
+       "group": "CE",
+       "group_value": 0,
+       "label": "NUMERO DIPENDENTI"
+      }
+     ],
+     "profile_and_loss_account_mcc": [
+      {
+       "group_composition_index": 0,
+       "group": "CEMCC",
+       "group_value": 48321,
+       "label": "Totale ammortamenti e svalutazioni"
+      },
+      {
+       "group_composition_index": 0,
+       "group": "CEMCC",
+       "group_value": 3442708,
+       "label": "Totale costi della produzione"
+      },
+      {
+       "group_composition_index": 0,
+       "group": "CEMCC",
+       "group_value": 0,
+       "label": "Totale delle rettifiche di valore di attività finanziarie"
+      },
+      {
+       "group_composition_index": 0,
+       "group": "CEMCC",
+       "group_value": 82747,
+       "label": "Spese per godimento beni di terzi"
+      },
+      {
+       "group_composition_index": 0,
+       "group": "CEMCC",
+       "group_value": 36266,
+       "label": "Ammortamento delle immobilizzazioni immateriali"
+      },
+      {
+       "group_composition_index": 0,
+       "group": "CEMCC",
+       "group_value": 12055,
+       "label": "Ammortamento delle immobilizzazioni materiali"
+      }
+     ]
+    },
+    {
+     "balance_check": "OK",
+     "balance_check_details": "bilancio corretto",
+     "balance_closed_at": "2022-12-31",
+     "balance_year": "2022",
+     "month_period": null,
+     "balance_sheet": [
+      {
+       "group_composition_index": 0,
+       "group": "SP",
+       "group_value": 219078,
+       "label": "Immobilizzazioni materiali"
+      },
+      {
+       "group_composition_index": 0,
+       "group": "SP",
+       "group_value": 89113,
+       "label": "Immobilizzazioni immateriali"
+      },
+      {
+       "group_composition_index": 0,
+       "group": "SP",
+       "group_value": 10000,
+       "label": "Immobilizzazioni finanziarie"
+      },
+      {
+       "group_composition_index": 0,
+       "group": "SP",
+       "group_value": 0,
+       "label": "di cui partecipazioni"
+      },
+      {
+       "group_composition_index": 0,
+       "group": "SP",
+       "group_value": 318191,
+       "label": "ATTIVO IMMOBILIZZATO"
+      },
+      {
+       "group_composition_index": 0,
+       "group": "SP",
+       "group_value": 0,
+       "label": "Rimanenze"
+      },
+      {
+       "group_composition_index": 0,
+       "group": "SP",
+       "group_value": 0,
+       "label": "di cui immobilizzi destinati alla vendita"
+      },
+      {
+       "group_composition_index": 0,
+       "group": "SP",
+       "group_value": 182376,
+       "label": "Crediti"
+      },
+      {
+       "group_composition_index": 0,
+       "group": "SP",
+       "group_value": 12899,
+       "label": "di cui verso clienti"
+      },
+      {
+       "group_composition_index": 0,
+       "group": "SP",
+       "group_value": 0,
+       "label": "di cui verso soci o intergruppo"
+      },
+      {
+       "group_composition_index": 0,
+       "group": "SP",
+       "group_value": 0,
+       "label": "Attività finanzarie"
+      },
+      {
+       "group_composition_index": 0,
+       "group": "SP",
+       "group_value": 84522,
+       "label": "Ratei e risconti"
+      },
+      {
+       "group_composition_index": 0,
+       "group": "SP",
+       "group_value": 898037,
+       "label": "Liquidità"
+      },
+      {
+       "group_composition_index": 0,
+       "group": "SP",
+       "group_value": 1164935,
+       "label": "ATTIVO CIRCOLANTE"
+      },
+      {
+       "group_composition_index": 0,
+       "group": "SP",
+       "group_value": 1483126,
+       "label": "TOTALE ATTIVO"
+      },
+      {
+       "group_composition_index": 0,
+       "group": "SP",
+       "group_value": 323474,
+       "label": "Capitale e riserve indivisibili"
+      },
+      {
+       "group_composition_index": 0,
+       "group": "SP",
+       "group_value": 0,
+       "label": "Utili esercizi precedenti"
+      },
+      {
+       "group_composition_index": 0,
+       "group": "SP",
+       "group_value": 166491,
+       "label": "Risultato d`esercizio"
+      },
+      {
+       "group_composition_index": 0,
+       "group": "SP",
+       "group_value": 489965,
+       "label": "PATRIMONIO NETTO"
+      },
+      {
+       "group_composition_index": 0,
+       "group": "SP",
+       "group_value": 59749,
+       "label": "TFR"
+      },
+      {
+       "group_composition_index": 0,
+       "group": "SP",
+       "group_value": 0,
+       "label": "Fondi per rischi e oneri"
+      },
+      {
+       "group_composition_index": 0,
+       "group": "SP",
+       "group_value": 28493,
+       "label": "Debiti oltre il b.t."
+      },
+      {
+       "group_composition_index": 0,
+       "group": "SP",
+       "group_value": 0,
+       "label": "di cui verso banche"
+      },
+      {
+       "group_composition_index": 0,
+       "group": "SP",
+       "group_value": 0,
+       "label": "di cui verso soci o intergruppo"
+      },
+      {
+       "group_composition_index": 0,
+       "group": "SP",
+       "group_value": 0,
+       "label": "di cui previdenziali"
+      },
+      {
+       "group_composition_index": 0,
+       "group": "SP",
+       "group_value": 4167,
+       "label": "di cui tributari"
+      },
+      {
+       "group_composition_index": 0,
+       "group": "SP",
+       "group_value": 88242,
+       "label": "PASSIVO CONSOLIDATO"
+      },
+      {
+       "group_composition_index": 0,
+       "group": "SP",
+       "group_value": 578207,
+       "label": "RISORSE PERMANENTI"
+      },
+      {
+       "group_composition_index": 0,
+       "group": "SP",
+       "group_value": 847826,
+       "label": "Debiti Correnti"
+      },
+      {
+       "group_composition_index": 0,
+       "group": "SP",
+       "group_value": 2382,
+       "label": "di cui verso banche"
+      },
+      {
+       "group_composition_index": 0,
+       "group": "SP",
+       "group_value": 757655,
+       "label": "di cui verso fornitori"
+      },
+      {
+       "group_composition_index": 0,
+       "group": "SP",
+       "group_value": 0,
+       "label": "di cui verso soci o intergruppo"
+      },
+      {
+       "group_composition_index": 0,
+       "group": "SP",
+       "group_value": 19585,
+       "label": "di cui previdenziali"
+      },
+      {
+       "group_composition_index": 0,
+       "group": "SP",
+       "group_value": 28013,
+       "label": "di cui tributari"
+      },
+      {
+       "group_composition_index": 0,
+       "group": "SP",
+       "group_value": 57093,
+       "label": "Ratei e risconti"
+      },
+      {
+       "group_composition_index": 0,
+       "group": "SP",
+       "group_value": 904919,
+       "label": "PASSIVO CORRENTE"
+      },
+      {
+       "group_composition_index": 0,
+       "group": "SP",
+       "group_value": 1483126,
+       "label": "TOTALE PASSIVO"
+      }
+     ],
+     "balance_sheet_mcc": [
+      {
+       "group_composition_index": 0,
+       "group": "SPMCC",
+       "group_value": 0,
+       "label": "Crediti verso soci per versamenti ancora dovuti"
+      },
+      {
+       "group_composition_index": 0,
+       "group": "SPMCC",
+       "group_value": 182376,
+       "label": "Crediti esigibili entro l'esercizio successivo"
+      },
+      {
+       "group_composition_index": 0,
+       "group": "SPMCC",
+       "group_value": 0,
+       "label": "Crediti esigibili oltre l'esercizio successivo"
+      }
+     ],
+     "profile_and_loss_account": [
+      {
+       "group_composition_index": 0,
+       "group": "CE",
+       "group_value": 4043407,
+       "label": "RICAVI VENDITE E PRESTAZIONI"
+      },
+      {
+       "group_composition_index": 0,
+       "group": "CE",
+       "group_value": 0,
+       "label": "Variazione semilavorati e prodotti"
+      },
+      {
+       "group_composition_index": 0,
+       "group": "CE",
+       "group_value": 0,
+       "label": "Lavori in corso"
+      },
+      {
+       "group_composition_index": 0,
+       "group": "CE",
+       "group_value": 0,
+       "label": "Incrementi immobiliz. per lavori interni"
+      },
+      {
+       "group_composition_index": 0,
+       "group": "CE",
+       "group_value": 25674,
+       "label": "Altri ricavi e proventi"
+      },
+      {
+       "group_composition_index": 0,
+       "group": "CE",
+       "group_value": 4069081,
+       "label": "VALORE DELLA PRODUZIONE"
+      },
+      {
+       "group_composition_index": 0,
+       "group": "CE",
+       "group_value": 1389,
+       "label": "Materie prime, sussidiarie,di consumo"
+      },
+      {
+       "group_composition_index": 0,
+       "group": "CE",
+       "group_value": 0,
+       "label": "Var rim mat prime e merci"
+      },
+      {
+       "group_composition_index": 0,
+       "group": "CE",
+       "group_value": 3121410,
+       "label": "Costi per servizi"
+      },
+      {
+       "group_composition_index": 0,
+       "group": "CE",
+       "group_value": 946282,
+       "label": "VALORE AGGIUNTO"
+      },
+      {
+       "group_composition_index": 0,
+       "group": "CE",
+       "group_value": 604997,
+       "label": "Costi del personale"
+      },
+      {
+       "group_composition_index": 0,
+       "group": "CE",
+       "group_value": 341285,
+       "label": "RISULTATO OPERATIVO LORDO"
+      },
+      {
+       "group_composition_index": 0,
+       "group": "CE",
+       "group_value": 42157,
+       "label": "Ammortamenti"
+      },
+      {
+       "group_composition_index": 0,
+       "group": "CE",
+       "group_value": 0,
+       "label": "Altre svalutazioni delle immobilizzazioni"
+      },
+      {
+       "group_composition_index": 0,
+       "group": "CE",
+       "group_value": 0,
+       "label": "Svalutazione del circolante e diverse"
+      },
+      {
+       "group_composition_index": 0,
+       "group": "CE",
+       "group_value": 0,
+       "label": "Accantonamenti per rischi e oneri diversi"
+      },
+      {
+       "group_composition_index": 0,
+       "group": "CE",
+       "group_value": 34830,
+       "label": "Oneri diversi di gestione"
+      },
+      {
+       "group_composition_index": 0,
+       "group": "CE",
+       "group_value": 264298,
+       "label": "RISULTATO OPERATIVO"
+      },
+      {
+       "group_composition_index": 0,
+       "group": "CE",
+       "group_value": 0,
+       "label": "Proventi finanziari"
+      },
+      {
+       "group_composition_index": 0,
+       "group": "CE",
+       "group_value": 2724,
+       "label": "Interessi e altri oneri finanziari"
+      },
+      {
+       "group_composition_index": 0,
+       "group": "CE",
+       "group_value": -4600,
+       "label": "Utile/perdita su cambi"
+      },
+      {
+       "group_composition_index": 0,
+       "group": "CE",
+       "group_value": 256974,
+       "label": "RISULTATO CORRENTE"
+      },
+      {
+       "group_composition_index": 0,
+       "group": "CE",
+       "group_value": 0,
+       "label": "Oneri straordinari e svalutazioni di attività finanziarie"
+      },
+      {
+       "group_composition_index": 0,
+       "group": "CE",
+       "group_value": 0,
+       "label": "Proventi straordinari e rivalutazioni di attività finanziarie"
+      },
+      {
+       "group_composition_index": 0,
+       "group": "CE",
+       "group_value": 256974,
+       "label": "RISULTATO ANTE IMPOSTE"
+      },
+      {
+       "group_composition_index": 0,
+       "group": "CE",
+       "group_value": 90483,
+       "label": "Imposte sul reddito"
+      },
+      {
+       "group_composition_index": 0,
+       "group": "CE",
+       "group_value": 166491,
+       "label": "RISULTATO D'ESERCIZIO"
+      },
+      {
+       "group_composition_index": 0,
+       "group": "CE",
+       "group_value": 0,
+       "label": "NUMERO DIPENDENTI"
+      }
+     ],
+     "profile_and_loss_account_mcc": [
+      {
+       "group_composition_index": 0,
+       "group": "CEMCC",
+       "group_value": 42157,
+       "label": "Totale ammortamenti e svalutazioni"
+      },
+      {
+       "group_composition_index": 0,
+       "group": "CEMCC",
+       "group_value": 3804783,
+       "label": "Totale costi della produzione"
+      },
+      {
+       "group_composition_index": 0,
+       "group": "CEMCC",
+       "group_value": 0,
+       "label": "Totale delle rettifiche di valore di attività finanziarie"
+      },
+      {
+       "group_composition_index": 0,
+       "group": "CEMCC",
+       "group_value": 82589,
+       "label": "Spese per godimento beni di terzi"
+      },
+      {
+       "group_composition_index": 0,
+       "group": "CEMCC",
+       "group_value": 29528,
+       "label": "Ammortamento delle immobilizzazioni immateriali"
+      },
+      {
+       "group_composition_index": 0,
+       "group": "CEMCC",
+       "group_value": 12629,
+       "label": "Ammortamento delle immobilizzazioni materiali"
+      }
+     ]
+    }
+   ],
+   "group": {
+    "group_companies": [
+     {
+      "organization_name": "ACME SOFTWARE S.P.A.",
+      "tax_identifier": "01234567890"
+     }
+    ],
+    "group_leader": {
+     "ateco_description": "Attività delle società di partecipazione (holding)",
+     "last_balance_year": "2024",
+     "legal_form": "SR",
+     "net_assets": 312324,
+     "net_profit_for_the_year": -7468,
+     "net_profits": 0,
+     "organization_name": "ACME HOLDING S.R.L.",
+     "tax_identifier": "09876543210"
+    }
+   },
+   "history": {
+    "history": [
+     {
+      "type": "name",
+      "name": "ESEMPIO SERVIZI SOCIETA A RESPONSABILITA LIMITATA",
+      "last_validity_date": "20211020"
+     },
+     {
+      "type": "ateco",
+      "ateco2007": "6201",
+      "ateco_description": "Produzione di software non connesso all'edizione",
+      "last_validity_date": "20250520"
+     },
+     {
+      "type": "legalform",
+      "legalform": "società a responsabilità limitata",
+      "last_validity_date": "20230821"
+     },
+     {
+      "type": "pecindirizzo",
+      "pec": "ESEMPIOSERVIZI@PEC-ESEMPIO.IT",
+      "last_validity_date": "20211022"
+     },
+     {
+      "type": "name",
+      "name": "ACME SOFTWARE S.R.L.",
+      "last_validity_date": "20230821"
+     }
+    ]
+   },
+   "credit_check": {
+    "rating": "B2",
+    "risk_score": "VERDE",
+    "risk_score_description": "inferiore alla media",
+    "operational_credit_limit": 59000,
+    "balance_year": "2024"
+   },
+   "sectorization_report": [
+    {
+     "main_industry": "Informatica: software,  consulenza e servizi",
+     "main_industry_code": "J05",
+     "positions_count": 18157,
+     "year": "2024",
+     "profiles": [
+      {
+       "name": "Equilibrio Patrimoniale",
+       "score": 2,
+       "score_description": "aspetti di criticità",
+       "trend": "in lieve miglioramento"
+      },
+      {
+       "name": "Equilibrio Economico",
+       "score": 4,
+       "score_description": "positiva",
+       "trend": "in miglioramento"
+      }
+     ],
+     "positions": [
+      {
+       "industry_position": "Q5",
+       "industry_position_description": "Fatturato",
+       "value": 3688818
+      },
+      {
+       "industry_position": null,
+       "industry_position_description": "Variazione % Risultato d'esercizio",
+       "value": null
+      }
+     ]
+    }
+   ],
+   "risk_locator": {
+    "subjects": [
+     {
+      "organization_name": "AZIENDA FITTIZIA 01 S.A.S."
+     }
+    ]
+   },
+   "last_balance_year": "2024"
+  },
+  "requested_at": "2026-04-15T15:06:55.419098Z",
+  "tax": "01234567890",
+  "id": "69dfa98f88811b4f720ed620"
+ },
+ "success": true,
+ "message": "",
+ "error": null
+}

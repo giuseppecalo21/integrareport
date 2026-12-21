@@ -97,8 +97,8 @@ final class IR_Dataset
                     usort($cands, static function ($a, $b) {
                         $rank = ['alta' => 0, 'media' => 1, 'bassa' => 2];
                         // a parità di valore la fonte citata è il documento, non la banca dati
-                        $sa = ($a['stato'] === 'rilevato' ? 0 : 10) + $rank[$a['aff']] + (($a['slot'] ?? '') === IR_Openapi::SLOT ? 5 : 0);
-                        $sb = ($b['stato'] === 'rilevato' ? 0 : 10) + $rank[$b['aff']] + (($b['slot'] ?? '') === IR_Openapi::SLOT ? 5 : 0);
+                        $sa = ($a['stato'] === 'rilevato' ? 0 : 10) + $rank[$a['aff']] + (IR_Openapi::is_db_slot($a['slot'] ?? '') ? 5 + (($a['slot'] ?? '') === IR_Openapi::SLOT_RISK ? 1 : 0) : 0);
+                        $sb = ($b['stato'] === 'rilevato' ? 0 : 10) + $rank[$b['aff']] + (IR_Openapi::is_db_slot($b['slot'] ?? '') ? 5 + (($b['slot'] ?? '') === IR_Openapi::SLOT_RISK ? 1 : 0) : 0);
                         return $sa <=> $sb;
                     });
                     $entry['value'] = (float) $cands[0]['value'];
@@ -107,11 +107,7 @@ final class IR_Dataset
                     if ($cands[0]['aff'] === 'bassa' && !($ov && $ov['type'] === 'confirm')) {
                         $entry['status'] = 'to_verify';
                     }
-                    // un dato che arriva solo dalla banca dati va confermato dal consulente
-                    if (!array_filter($cands, static fn($c) => ($c['slot'] ?? '') !== IR_Openapi::SLOT) && !($ov && $ov['type'] === 'confirm')) {
-                        $entry['status'] = 'to_verify';
-                        $entry['db_only'] = true;
-                    }
+
                 } elseif (count($distinct) > 1) {
                     $auto = self::auto_resolve($code, $period, $cands, $docYear);
                     if ($auto) {
@@ -123,6 +119,13 @@ final class IR_Dataset
                     } else {
                         $entry['status'] = 'conflict';
                     }
+                }
+            }
+            // un dato che arriva solo dalle banche dati va confermato dal consulente
+            if ($cands && !array_filter($cands, static fn($c) => !IR_Openapi::is_db_slot($c['slot'] ?? '')) && in_array($entry['status'], ['ok', 'auto'], true)) {
+                $entry['db_only'] = true;
+                if (!($ov && $ov['type'] === 'confirm')) {
+                    $entry['status'] = 'to_verify';
                 }
             }
             if ($ov && $ov['type'] === 'confirm') {
@@ -179,10 +182,25 @@ final class IR_Dataset
         $rules = [];
         $pool = $cands;
         // 0. bilancio depositato contro banca dati: prevale il bilancio, la banca dati è una fonte secondaria
-        $official = array_values(array_filter($pool, static fn($c) => ($c['slot'] ?? '') !== IR_Openapi::SLOT));
+        $official = array_values(array_filter($pool, static fn($c) => !IR_Openapi::is_db_slot($c['slot'] ?? '')));
         if ($official && count($official) < count($pool) && array_filter($official, static fn($c) => isset($docYear[$c['file_id']]))) {
             $rules[] = 'banca_dati';
             $pool = $official;
+        }
+        // 0-bis. solo banche dati: il bilancio voce per voce (A7) prevale su quello riclassificato (A8)
+        if (!$official) {
+            $detail = array_values(array_filter($pool, static fn($c) => ($c['slot'] ?? '') === IR_Openapi::SLOT));
+            if ($detail && count($detail) < count($pool) && count(self::distinct_values($detail)) === 1) {
+                $chosen = $detail[0];
+                $discarded = [];
+                foreach ($cands as $c) {
+                    if (abs((float) $c['value'] - (float) $chosen['value']) > self::TOLERANCE) {
+                        $discarded[] = ['value' => (float) $c['value'], 'file_id' => $c['file_id'], 'page' => $c['page'] ?? null, 'origine' => $c['origine'] ?? null];
+                    }
+                }
+                return ['cand' => $chosen, 'rule' => 'banca_dati_dettaglio', 'note' => 'Le due schede della banca dati riportano valori diversi: prevale il bilancio voce per voce (scheda A7) su quello riclassificato (scheda A8).', 'discarded' => $discarded, 'confirmations' => count($detail)];
+            }
+            return null;
         }
         foreach ($pool as $c) {
             if (!isset($docYear[$c['file_id']])) {

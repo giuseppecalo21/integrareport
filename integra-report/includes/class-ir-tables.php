@@ -169,7 +169,7 @@ final class IR_Tables
         foreach (self::ANAGRAFICA_FIELDS as $field) {
             if (isset($best[$field])) {
                 $i = $best[$field];
-                $fromDb = $fromDb || ($i['slot'] ?? '') === IR_Openapi::SLOT;
+                $fromDb = $fromDb || IR_Openapi::is_db_slot($i['slot'] ?? '');
                 $rows[] = ['label' => $fields[$field] ?? $field, 'cells' => [['v' => $i['value'], 'ref' => 'I:' . $i['id'], 'level' => null]]];
             }
         }

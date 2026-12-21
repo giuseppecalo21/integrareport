@@ -468,5 +468,46 @@ $sdb['spent_ext'] = [['service' => 'openapi', 'eur' => 0.30, 'at' => $at], ['ser
 $rc = IR_Claude::report_cost($sdb);
 check('spesa della banca dati registrata a parte, in euro', $rc['db_calls'] === 2 && near($rc['db_eur'], 0.60));
 
+
+echo "Storico di bilancio e rischi (Openapi Risk)\n";
+$rb = json_decode(file_get_contents(__DIR__ . '/openapi-risk.json'), true);
+$rk = IR_Openapi::minimize_risk(IR_Openapi::unwrap_risk($rb)['data']);
+check('Risk: altre imprese allo stesso indirizzo e sito web tolti', !isset($rk['risk_locator']) && !isset($rk['financial_details']['registry']['web_site']));
+check('Risk: richiesta in elaborazione riconosciuta', IR_Openapi::unwrap_risk(['data' => ['id' => 'x1', 'state' => 'PENDING']])['pending'] === true);
+$r8 = IR_Openapi::build_risk($rk, $at, '01234567890', 'fa8');
+$c8 = [];
+foreach ($r8['candidates'] as $c) { $c8[$c['code'] . '@' . $c['period']] = $c; }
+check('Risk: tre esercizi, quadrature superate per ciascuno', $r8['periods'] === ['2024', '2023', '2022'] && $r8['checks_ok_periods'] === ['2024', '2023', '2022'] && $r8['checks']['passed'] === 24);
+check('Risk: B.7 = servizi − godimento beni di terzi (2.548.234, come nel bilancio voce per voce)', near($c8['CE_B7@2024']['value'], 2548234) && str_contains($c8['CE_B7@2024']['quote'], '2.621.697') && near($c8['CE_B8@2024']['value'], 73463));
+check('Risk: saldo finanziario C ricavato con la formula dichiarata', near($c8['CE_C_TOT@2024']['value'], -848) && str_contains($c8['CE_C_TOT@2024']['note'], 'risultato corrente'));
+check('Risk: debiti totali, banche, tributari e previdenziali', near($c8['SP_D_TOT@2023']['value'], 1061017) && near($c8['SP_D4_ENTRO@2023']['value'], 1991) && near($c8['SP_D12@2022']['value'], 32180) && near($c8['SP_D12_OLTRE@2022']['value'], 4167));
+check('Risk: fornitori non ricavati se i debiti oltre l\'esercizio non sono tutti attribuiti', !isset($c8['SP_D7@2024']) && str_contains(implode("\n", $r8['lines']), 'debiti verso fornitori (D.7)'));
+check('Risk: crediti verso clienti solo se non ci sono crediti oltre l\'esercizio (2022 sì, 2024 no)', isset($c8['SP_CII_CLIENTI@2022']) && !isset($c8['SP_CII_CLIENTI@2024']));
+$i8 = [];
+foreach ($r8['info'] as $i) { $i8[$i['field']] = $i['value']; }
+check('Risk: protesti, procedure e pregiudizievoli come informazione con fonte', str_contains($i8['protesti'] ?? '', 'nessun protesto') && str_contains($i8['protesti'], 'pregiudizievoli'));
+check('Risk: capogruppo con patrimonio netto e risultato', str_contains($i8['gruppo'] ?? '', 'ACME HOLDING S.R.L.') && str_contains($i8['gruppo'], '312.324'));
+check('Risk: variazioni anagrafiche (forma giuridica precedente)', str_contains($i8['altro'] ?? '', 'forma giuridica: società a responsabilità limitata (fino al 21/08/2023)'));
+check('Risk: rating e confronto settoriale solo nella scheda, non tra le informazioni', str_contains(implode("\n", $r8['lines']), 'Rating della banca dati: B2') && !array_filter($r8['info'], fn($i) => str_contains($i['value'], 'B2')));
+
+$s8 = IR_Store::default_state();
+$s8['profile']['settore'] = 'ict';
+$s8['files'] = [['id' => 'fa8', 'slot' => 'A8', 'name' => 'storico.txt', 'stored' => 'x.txt', 'ext' => 'txt', 'size' => 1, 'uploaded_at' => $at, 'extraction' => ['status' => 'done']]];
+$s8['extraction']['candidates'] = $r8['candidates'];
+$s8['extraction']['info'] = $r8['info'];
+$en8 = IR_Catalog::enabled_sections(IR_Store::available_slots($s8));
+check('la sola scheda A8 sblocca i capitoli di bilancio (§3, §5, §6, §16, §21)', $en8['S3']['enabled'] && $en8['S5']['enabled'] && $en8['S6']['enabled'] && $en8['S16']['enabled'] && $en8['S21']['enabled']);
+foreach (array_keys(IR_Dataset::resolve($s8)) as $k) { $s8['overrides'][$k] = ['type' => 'confirm', 'by' => 'T', 'at' => 1]; }
+$k8 = (new IR_Calculator($s8, IR_Dataset::resolve($s8)))->run();
+$bad8 = array_filter($k8['checks'], fn($c) => $c['ok'] === false);
+check('motore sui tre esercizi della banca dati: nessuna quadratura fallita', $k8['periods']['annual'] === ['2022', '2023', '2024'] && !$bad8, json_encode(array_column($bad8, 'label')));
+check('indicatori su tre anni: EBITDA 2023 = 57.539 e 2022 = 306.455 (come dichiarato dalla banca dati)', near($k8['nodes']['EBITDA@2023']['value'] ?? null, 57539) && near($k8['nodes']['EBITDA@2022']['value'] ?? null, 306455));
+$mix = IR_Store::default_state();
+$mix['extraction']['candidates'] = [cand('CE_B7', 2024, 2548234, 'fa7', 1), cand('CE_B7', 2024, 2548000, 'fa8', 1)];
+$mix['extraction']['candidates'][0]['slot'] = 'A7';
+$mix['extraction']['candidates'][1]['slot'] = 'A8';
+$rm = IR_Dataset::resolve($mix)['CE_B7@2024'];
+check('A7 e A8 discordi: prevale il bilancio voce per voce (A7), resta da verificare', $rm['value'] == 2548234 && $rm['auto']['rule'] === 'banca_dati_dettaglio' && $rm['status'] === 'to_verify' && !empty($rm['db_only']));
+
 echo "\n$ok superati, $fail falliti\n";
 exit($fail ? 1 : 0);

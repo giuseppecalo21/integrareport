@@ -68,7 +68,7 @@ final class IR_Context
             }
             $i['year'] = $years ? max($years) : ($docYear[$i['file_id']] ?? 0);
             // i documenti ufficiali prevalgono sempre sulla banca dati commerciale (A7)
-            $i['order'] = [($i['slot'] ?? '') === IR_Openapi::SLOT ? 0 : 1, $i['year'], $docYear[$i['file_id']] ?? 0, $uploaded[$i['file_id']] ?? 0, -$pos];
+            $i['order'] = [IR_Openapi::is_db_slot($i['slot'] ?? '') ? 0 : 1, $i['year'], $docYear[$i['file_id']] ?? 0, $uploaded[$i['file_id']] ?? 0, -$pos];
             $k = $i['field'] . '|' . mb_strtolower(trim($i['value']));
             if (isset($seen[$k])) {
                 continue;
@@ -162,7 +162,7 @@ REGOLE INDEROGABILI
         $info = [];
         foreach (self::infos($state) as $i) {
             $info[] = '- ' . (IR_Catalog::info_fields()[$i['field']] ?? $i['field']) . ': ' . mb_substr($i['value'], 0, 500)
-                . (($i['slot'] ?? '') === IR_Openapi::SLOT ? ' [fonte: banca dati commerciale, non documento ufficiale]' : '');
+                . (IR_Openapi::is_db_slot($i['slot'] ?? '') ? ' [fonte: banca dati commerciale, non documento ufficiale]' : '');
         }
         $bench = $P['benchmark'][$profile['settore'] ?? ''] ?? null;
         $norm = self::norm_reference();

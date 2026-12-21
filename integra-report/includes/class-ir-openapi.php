@@ -26,6 +26,17 @@ if (!defined('ABSPATH')) {
 final class IR_Openapi
 {
     public const SLOT = 'A7';
+    /** Scheda dello storico di bilancio e dei rischi (servizio Risk, credit score "top"). */
+    public const SLOT_RISK = 'A8';
+    public const SLOTS = ['A7', 'A8'];
+    public const DEFAULT_RISK_URL = 'https://risk.openapi.com';
+    public const RISK_ENDPOINT = 'IT-creditscore-top';
+
+    /** La fonte è una banca dati commerciale (non un documento ufficiale)? */
+    public static function is_db_slot(?string $slot): bool
+    {
+        return in_array((string) $slot, self::SLOTS, true);
+    }
     public const DEFAULT_URL = 'https://company.openapi.com';
     public const ENDPOINTS = [
         'IT-full' => 'Company Full (IT-full)',
@@ -129,6 +140,33 @@ final class IR_Openapi
         return preg_match('#^https://[^\s/]+#', $u) ? $u : self::DEFAULT_URL;
     }
 
+    public static function risk_enabled(): bool
+    {
+        return self::configured() && (bool) get_option('ir_openapi_risk', false);
+    }
+
+    public static function risk_url(): string
+    {
+        $u = rtrim(trim((string) get_option('ir_openapi_risk_url', self::DEFAULT_RISK_URL)), '/');
+        return preg_match('#^https://[^\s/]+#', $u) ? $u : self::DEFAULT_RISK_URL;
+    }
+
+    public static function risk_price(): float
+    {
+        return max(0.0, (float) get_option('ir_openapi_risk_price', 1.10));
+    }
+
+    /** Parametri di ciascun servizio: scheda del report, indirizzo, percorso, prezzo. */
+    private static function svc(string $service): array
+    {
+        if ($service === 'risk') {
+            return ['slot' => self::SLOT_RISK, 'base' => self::risk_url(), 'path' => '/' . self::RISK_ENDPOINT . '/', 'check' => '/IT-creditscore-check_id/',
+                'endpoint' => self::RISK_ENDPOINT, 'price' => self::risk_price(), 'label' => 'Risk, credit score «top» (' . self::RISK_ENDPOINT . ')', 'file' => 'storico-rischi'];
+        }
+        return ['slot' => self::SLOT, 'base' => self::base_url(), 'path' => '/' . self::endpoint() . '/', 'check' => '/IT-check_id/',
+            'endpoint' => self::endpoint(), 'price' => self::price(), 'label' => self::ENDPOINTS[self::endpoint()], 'file' => 'banca-dati'];
+    }
+
     /** Prezzo di una chiamata in euro, IVA esclusa, come indicato nelle impostazioni. */
     public static function price(): float
     {
@@ -183,63 +221,63 @@ final class IR_Openapi
      *
      * @return array{status:string, code:string, cached?:bool, id?:string, proposals?:array, warnings?:array}
      */
-    public static function lookup(int $reportId, string $rawCode, bool $refresh = false, string $requestId = ''): array
+    public static function lookup(int $reportId, string $rawCode, bool $refresh = false, string $requestId = '', string $service = 'company'): array
     {
         if (!self::configured()) {
             throw new RuntimeException('Banca dati non collegata: inserisci il token Openapi nelle impostazioni del plugin.');
         }
-        $endpoint = self::endpoint();
+        if ($service === 'risk' && !self::risk_enabled()) {
+            throw new RuntimeException('Il servizio Risk non è attivo nelle impostazioni del plugin.');
+        }
+        $svc = self::svc($service);
         $state = IR_Store::load($reportId);
-        $pending = $state['openapi_pending'] ?? null;
+        $pending = $state['openapi_pending'][$service] ?? null;
 
         if ($requestId !== '') {
             if (!$pending || ($pending['id'] ?? '') !== $requestId) {
                 throw new RuntimeException('Richiesta non trovata: avvia una nuova ricerca.');
             }
             $code = (string) $pending['code'];
-            $body = self::request('/IT-check_id/' . rawurlencode($requestId));
-            $cached = false;
+            $body = self::request($svc['base'] . $svc['check'] . rawurlencode($requestId), $svc['endpoint']);
             $charged = false;
         } else {
             $code = self::normalize_code($rawCode);
-            $cacheKey = 'ir_oa_' . md5($endpoint . '|' . $code);
-            $hit = $refresh ? false : get_transient($cacheKey);
+            $hit = $refresh ? false : get_transient('ir_oa_' . md5($svc['endpoint'] . '|' . $code));
             if (is_array($hit) && !empty($hit['data'])) {
-                return self::finish($reportId, $hit['data'], (int) $hit['at'], true, $endpoint, $code);
+                return self::finish($reportId, $hit['data'], (int) $hit['at'], true, $service, $code);
             }
-            $body = self::request('/' . $endpoint . '/' . rawurlencode($code));
-            $cached = false;
+            $body = self::request($svc['base'] . $svc['path'] . rawurlencode($code), $svc['endpoint']);
             $charged = true;
         }
 
-        $data = self::unwrap($body);
+        $data = $service === 'risk' ? self::unwrap_risk($body) : self::unwrap($body);
         if ($charged) {
-            IR_Store::mutate($reportId, static function ($s) use ($endpoint, $code) {
-                $s['spent_ext'][] = ['service' => 'openapi', 'endpoint' => $endpoint, 'code' => $code, 'eur' => self::price(), 'at' => time()];
+            IR_Store::mutate($reportId, static function ($s) use ($svc, $code) {
+                $s['spent_ext'][] = ['service' => 'openapi', 'endpoint' => $svc['endpoint'], 'code' => $code, 'eur' => $svc['price'], 'at' => time()];
                 return $s;
             });
         }
 
         if ($data['pending']) {
-            IR_Store::mutate($reportId, static function ($s) use ($data, $code) {
-                $s['openapi_pending'] = ['id' => $data['id'], 'code' => $code, 'at' => time()];
+            IR_Store::mutate($reportId, static function ($s) use ($data, $code, $service) {
+                $s['openapi_pending'][$service] = ['id' => $data['id'], 'code' => $code, 'at' => time()];
                 IR_Store::log($s, "Banca dati: richiesta per {$code} in elaborazione (id {$data['id']}).");
                 return $s;
             });
-            return ['status' => 'pending', 'id' => $data['id'], 'code' => $code];
+            return ['status' => 'pending', 'id' => $data['id'], 'code' => $code, 'service' => $service];
         }
 
-        $clean = self::minimize($data['data']);
+        $clean = $service === 'risk' ? self::minimize_risk($data['data']) : self::minimize($data['data']);
         $at = time();
         if (IR_Claude::cache_days() > 0) {
-            set_transient('ir_oa_' . md5($endpoint . '|' . $code), ['data' => $clean, 'at' => $at], IR_Claude::cache_days() * DAY_IN_SECONDS);
+            set_transient('ir_oa_' . md5($svc['endpoint'] . '|' . $code), ['data' => $clean, 'at' => $at], IR_Claude::cache_days() * DAY_IN_SECONDS);
         }
-        return self::finish($reportId, $clean, $at, $cached, $endpoint, $code);
+        return self::finish($reportId, $clean, $at, false, $service, $code);
     }
 
-    private static function request(string $path): array
+    private static function request(string $url, string $endpoint): array
     {
-        $res = wp_remote_get(self::base_url() . $path, [
+        $res = wp_remote_get($url, [
             'timeout' => 40,
             'headers' => ['Authorization' => 'Bearer ' . self::token(), 'Accept' => 'application/json'],
         ]);
@@ -250,7 +288,7 @@ final class IR_Openapi
         $body = json_decode((string) wp_remote_retrieve_body($res), true);
         $msg = is_array($body) ? trim((string) ($body['message'] ?? $body['error'] ?? '')) : '';
         if ($status === 401 || $status === 403) {
-            throw new RuntimeException('La banca dati ha rifiutato il token (HTTP ' . $status . '): verifica nella console Openapi che il token sia valido e abilitato al servizio ' . self::endpoint() . '.' . ($msg ? ' Messaggio: ' . $msg : ''));
+            throw new RuntimeException('La banca dati ha rifiutato il token (HTTP ' . $status . '): verifica nella console Openapi che il token sia valido e abilitato al servizio ' . $endpoint . '.' . ($msg ? ' Messaggio: ' . $msg : ''));
         }
         if ($status >= 400 || !is_array($body)) {
             throw new RuntimeException('La banca dati ha risposto con un errore (HTTP ' . $status . ')' . ($msg ? ': ' . $msg : '.'));
@@ -259,6 +297,30 @@ final class IR_Openapi
             throw new RuntimeException('La banca dati non ha restituito dati' . ($msg ? ': ' . $msg : '.'));
         }
         return $body;
+    }
+
+    /** Risposta del servizio Risk: i dati sono in data.data; altrimenti la richiesta è ancora in elaborazione. */
+    public static function unwrap_risk(array $body): array
+    {
+        $data = $body['data'] ?? null;
+        if (!is_array($data)) {
+            throw new RuntimeException('Risposta del servizio Risk senza dati sull\'impresa.');
+        }
+        if (isset($data['data']) && is_array($data['data']) && (isset($data['data']['financial_report']) || isset($data['data']['financial_details']))) {
+            return ['pending' => false, 'data' => $data['data'] + ['requested_at' => $data['requested_at'] ?? null]];
+        }
+        if (isset($data['id']) && (isset($data['state']) || isset($data['status']))) {
+            return ['pending' => true, 'id' => (string) $data['id'], 'state' => (string) ($data['state'] ?? $data['status'])];
+        }
+        throw new RuntimeException('Risposta del servizio Risk non riconosciuta (mancano i dati di bilancio).');
+    }
+
+    /** Toglie le parti che il report non usa: altre imprese allo stesso indirizzo, sito web. */
+    public static function minimize_risk(array $d): array
+    {
+        unset($d['risk_locator']);
+        unset($d['financial_details']['registry']['web_site']);
+        return $d;
     }
 
     /** Estrae i dati dalla risposta, riconoscendo le richieste ancora in elaborazione. */
@@ -304,10 +366,12 @@ final class IR_Openapi
     // ------------------------------------------------------------------ documento A7
 
     /** Salva il documento nel report (sostituendo quello precedente) e restituisce le proposte per l'anagrafica. */
-    private static function finish(int $reportId, array $data, int $at, bool $cached, string $endpoint, string $code): array
+    private static function finish(int $reportId, array $data, int $at, bool $cached, string $service, string $code): array
     {
+        $svc = self::svc($service);
+        $slot = $svc['slot'];
         $fid = strtolower(wp_generate_password(12, false));
-        $built = self::build($data, $at, $endpoint, $code, $fid);
+        $built = $service === 'risk' ? self::build_risk($data, $at, $code, $fid) : self::build($data, $at, $svc['endpoint'], $code, $fid);
         $dir = IR_Store::report_dir($reportId);
         $base = $fid . '-' . wp_generate_password(16, false);
         $txt = implode("\n", $built['lines']) . "\n";
@@ -316,9 +380,9 @@ final class IR_Openapi
         $user = wp_get_current_user();
         $userName = $user && $user->exists() ? $user->display_name : 'utente';
 
-        $state = IR_Store::mutate($reportId, static function ($s) use ($fid, $base, $txt, $built, $at, $cached, $endpoint, $code, $reportId, $userName) {
+        $state = IR_Store::mutate($reportId, static function ($s) use ($fid, $base, $txt, $built, $at, $cached, $svc, $slot, $service, $code, $reportId, $userName) {
             foreach ($s['files'] as $f) {
-                if ($f['slot'] === self::SLOT) {
+                if ($f['slot'] === $slot) {
                     @unlink(IR_Store::file_path($reportId, $f));
                     if (!empty($f['raw'])) {
                         @unlink(IR_Store::report_dir($reportId) . '/' . basename((string) $f['raw']));
@@ -329,18 +393,18 @@ final class IR_Openapi
                     unset($s['extraction']['docs'][$f['id']]);
                 }
             }
-            $s['files'] = array_values(array_filter($s['files'], static fn($f) => $f['slot'] !== self::SLOT));
-            // le conferme in blocco valevano per la scheda precedente: con i nuovi dati vanno ridate
+            $s['files'] = array_values(array_filter($s['files'], static fn($f) => $f['slot'] !== $slot));
+            // le conferme in blocco valevano per i dati precedenti: con i nuovi dati vanno ridate
             foreach ($s['overrides'] as $k => $ov) {
                 if (($ov['type'] ?? '') === 'confirm' && str_starts_with((string) ($ov['note'] ?? ''), 'Confermato in blocco: voce della banca dati')) {
                     unset($s['overrides'][$k]);
                 }
             }
             $s['files'][] = [
-                'id' => $fid, 'slot' => self::SLOT, 'name' => 'banca-dati-' . $code . '-' . wp_date('Y-m-d', $at) . '.txt',
+                'id' => $fid, 'slot' => $slot, 'name' => $svc['file'] . '-' . $code . '-' . wp_date('Y-m-d', $at) . '.txt',
                 'stored' => $base . '.txt', 'raw' => $base . '.json', 'size' => strlen($txt), 'ext' => 'txt',
                 'uploaded_at' => $at, 'uploaded_by' => $userName, 'source' => 'openapi',
-                'extraction' => ['status' => 'done', 'at' => time(), 'count' => count($built['candidates']), 'info' => count($built['info']), 'model' => 'Openapi ' . $endpoint, 'cached' => false],
+                'extraction' => ['status' => 'done', 'at' => time(), 'count' => count($built['candidates']), 'info' => count($built['info']), 'model' => 'Openapi ' . $svc['endpoint'], 'cached' => false],
             ];
             $s['extraction']['candidates'] = array_merge($s['extraction']['candidates'], $built['candidates']);
             $s['extraction']['info'] = array_merge($s['extraction']['info'], $built['info']);
@@ -348,15 +412,15 @@ final class IR_Openapi
             $s['extraction']['docs'][$fid] = [
                 'file_id' => $fid, 'tipo' => $built['title'], 'match' => true, 'periodi' => $built['periods'], 'scala' => 'unita',
                 'note' => 'Documento compilato dal plugin con i dati della banca dati, senza intervento dell\'AI.',
-                'model' => 'Openapi ' . $endpoint, 'usage' => null, 'cached' => false, 'saved' => null, 'at' => time(),
-                'checks' => $built['checks'], 'checks_ok' => $built['checks_ok'],
+                'model' => 'Openapi ' . $svc['endpoint'], 'usage' => null, 'cached' => false, 'saved' => null, 'at' => time(),
+                'checks' => $built['checks'], 'checks_ok' => $built['checks_ok'], 'checks_ok_periods' => $built['checks_ok_periods'],
             ];
-            unset($s['openapi_pending']);
+            unset($s['openapi_pending'][$service]);
             $s['kpi'] = null;
             if (!empty($s['report']['generated_at'])) {
                 $s['report']['stale'] = true;
             }
-            IR_Store::log($s, "Banca dati: scheda di {$code} acquisita" . ($cached ? ' (risposta già in memoria, nessun costo)' : '') . ': ' . count($built['info']) . ' informazioni, ' . count($built['candidates']) . ' dati di controllo.');
+            IR_Store::log($s, "Banca dati ({$svc['endpoint']}): scheda di {$code} acquisita" . ($cached ? ' (risposta già in memoria, nessun costo)' : '') . ': ' . count($built['info']) . ' informazioni, ' . count($built['candidates']) . ' dati di bilancio.');
             return $s;
         });
 
@@ -368,37 +432,38 @@ final class IR_Openapi
             $proposals[] = $p;
         }
         return [
-            'status' => 'done', 'code' => $code, 'cached' => $cached, 'at' => $at, 'file_id' => $fid,
+            'status' => 'done', 'service' => $service, 'code' => $code, 'cached' => $cached, 'at' => $at, 'file_id' => $fid,
             'proposals' => $proposals, 'warnings' => $built['warnings'], 'updated' => $built['updated'],
-            'periods' => $built['periods'], 'values' => count($built['candidates']), 'checks' => $built['checks'],
+            'periods' => $built['periods'], 'values' => count($built['candidates']), 'checks' => $built['checks'], 'checks_ok_periods' => $built['checks_ok_periods'],
         ];
     }
 
     /**
-     * Conferma in blocco i dati di bilancio che arrivano solo dalla banca dati. Ammessa solo se
-     * le quadrature sulle voci della banca dati sono tutte superate; ogni conferma resta tracciata
-     * con nome, data e nota, e si può annullare voce per voce.
+     * Conferma in blocco i dati di bilancio che arrivano solo dalle banche dati. Per ogni voce è
+     * ammessa solo se tutte le sue fonti hanno superato le quadrature di quell'esercizio; ogni
+     * conferma resta tracciata con nome, data e nota, e si può annullare voce per voce.
      */
     public static function confirm_all(int $reportId, string $user): int
     {
         $n = 0;
         IR_Store::mutate($reportId, static function ($s) use ($user, &$n) {
-            $file = null;
-            foreach ($s['files'] as $f) {
-                if ($f['slot'] === self::SLOT) {
-                    $file = $f;
-                }
-            }
-            $doc = $file ? ($s['extraction']['docs'][$file['id']] ?? null) : null;
-            if (!$doc || empty($doc['checks_ok'])) {
-                throw new RuntimeException('Conferma in blocco non disponibile: le quadrature sui dati della banca dati non risultano tutte superate. Verifica le voci una per una o carica il bilancio.');
-            }
-            $note = 'Confermato in blocco: voce della banca dati Openapi (scheda A7 del ' . wp_date('d/m/Y', (int) $file['uploaded_at']) . "), quadrature della banca dati superate ({$doc['checks']['passed']} su {$doc['checks']['total']}).";
+            $docs = $s['extraction']['docs'] ?? [];
             foreach (IR_Dataset::resolve($s) as $key => $e) {
-                if (!empty($e['db_only']) && $e['status'] === 'to_verify') {
-                    $s['overrides'][$key] = ['type' => 'confirm', 'by' => $user, 'at' => time(), 'note' => $note];
+                if (empty($e['db_only']) || $e['status'] !== 'to_verify') {
+                    continue;
+                }
+                $ok = (bool) $e['candidates'];
+                foreach ($e['candidates'] as $c) {
+                    $ok = $ok && in_array((string) $e['period'], array_map('strval', $docs[$c['file_id']]['checks_ok_periods'] ?? []), true);
+                }
+                if ($ok) {
+                    $slots = implode(' e ', array_unique(array_map(static fn($c) => $c['slot'], $e['candidates'])));
+                    $s['overrides'][$key] = ['type' => 'confirm', 'by' => $user, 'at' => time(), 'note' => "Confermato in blocco: voce della banca dati Openapi (scheda {$slots}), quadrature dell'esercizio {$e['period']} superate."];
                     $n++;
                 }
+            }
+            if (!$n) {
+                throw new RuntimeException('Nessun dato confermabile in blocco: le quadrature sui dati della banca dati non risultano superate per gli esercizi interessati. Verifica le voci una per una o carica il bilancio.');
             }
             $s['kpi'] = null;
             IR_Store::log($s, "Confermati in blocco {$n} dati di bilancio della banca dati.");
@@ -796,7 +861,406 @@ final class IR_Openapi
             'title' => $title, 'lines' => $lines, 'info' => $info, 'candidates' => $cands, 'warnings' => $warn,
             'profile' => $prop, 'periods' => array_map('strval', array_keys($periods)), 'updated' => $updated,
             'checks' => $checks, 'checks_ok' => $checks['total'] > 0 && !$checks['failed'],
+            'checks_ok_periods' => $checks['total'] > 0 && !$checks['failed'] && $bsYear !== '' ? [$bsYear] : [],
         ];
+    }
+
+    /**
+     * Scheda A8: storico di bilancio riclassificato (fino a tre esercizi), negatività, gruppo,
+     * variazioni anagrafiche, giudizi e confronto settoriale della banca dati (servizio Risk).
+     * Funzione pura: nessun accesso a WordPress.
+     */
+    public static function build_risk(array $d, int $at, string $code, string $fid): array
+    {
+        $lines = [];
+        $info = [];
+        $cands = [];
+        $warn = [];
+        $slot = self::SLOT_RISK;
+        $add = static function (string $text, ?string $field = null, ?string $value = null) use (&$lines, &$info, $fid, $slot) {
+            $lines[] = $text;
+            if ($field !== null && trim((string) $value) !== '') {
+                $n = count($lines);
+                $info[] = [
+                    'id' => 'i' . substr(md5($fid . $field . $n), 0, 10), 'field' => $field, 'value' => trim((string) $value),
+                    'file_id' => $fid, 'slot' => $slot, 'page' => null, 'pos' => 'Riga ' . $n, 'quote' => mb_substr($text, 0, 200),
+                ];
+            }
+        };
+        $s = static fn($v): string => is_scalar($v) ? trim((string) $v) : '';
+        $date = static function ($v): string {
+            $v = (string) $v;
+            if (preg_match('/^(\d{4})-?(\d{2})-?(\d{2})/', $v, $m)) {
+                return "{$m[3]}/{$m[2]}/{$m[1]}";
+            }
+            return '';
+        };
+        $eur = static fn($v): string => number_format((float) $v, 0, ',', '.') . ' euro';
+        $sn = static fn(bool $b): string => $b ? 'sì' : 'no';
+        $fd = $d['financial_details'] ?? [];
+        $reg = $fd['registry'] ?? [];
+        $forme = self::legenda()['forme'];
+
+        $add('STORICO DI BILANCIO E INFORMAZIONI DI RISCHIO DA BANCA DATI — Openapi, servizio Risk, credit score «top» (' . self::RISK_ENDPOINT . ')');
+        $add('Consultazione del ' . wp_date('d/m/Y \a\l\l\e H:i', $at) . " — codice interrogato: {$code}");
+        if (($u = $date($reg['last_update_at'] ?? '')) !== '') {
+            $add("Ultimo aggiornamento dichiarato dalla banca dati: {$u}");
+        }
+        $add('Avvertenza: dati di una banca dati commerciale. I bilanci sono riclassificati dalla banca dati e alcune voci dello schema civilistico sono accorpate; non sostituiscono il bilancio depositato: in caso di differenza prevalgono i documenti ufficiali.');
+        $add('');
+
+        // --- negatività
+        $neg = $fd['negativities'] ?? null;
+        if (is_array($neg)) {
+            $add('PROTESTI, PROCEDURE E PREGIUDIZIEVOLI');
+            $parts = [];
+            $parts[] = !empty($neg['has_protests']) ? 'protesti: sì (' . (int) ($neg['protests_number'] ?? 0) . (($p1 = $date($neg['first_protest_date'] ?? '')) !== '' ? ", il primo del {$p1}" : '') . (($p2 = $date($neg['last_protest_date'] ?? '')) !== '' ? ", l'ultimo del {$p2}" : '') . ')' : 'nessun protesto';
+            $parts[] = !empty($neg['has_bankruptcy_proceedings']) ? 'procedura fallimentare: sì' . (($bd = $date($neg['bankruptcy_proceeding_date'] ?? '')) !== '' ? " (dal {$bd})" : '') : 'nessuna procedura fallimentare';
+            $parts[] = !empty($neg['has_insolvency_procedures']) ? 'procedura concorsuale in corso: sì' . (($t = $s($neg['insolvency_procedure_type'] ?? '')) !== '' ? " ({$t}" . (($id = $date($neg['insolvency_procedure_date'] ?? '')) !== '' ? ", dal {$id}" : '') . ')' : '') : 'nessuna procedura concorsuale in corso';
+            if (!empty($neg['has_past_insolvency_procedures'])) {
+                $parts[] = 'procedure concorsuali passate: sì' . (($pd = $s($neg['past_insolvency_procedure_description'] ?? '')) !== '' ? " ({$pd})" : '');
+            }
+            $parts[] = 'procedure esecutive o pregiudizievoli (campo «foreclosures»): ' . $sn(!empty($neg['has_foreclosures']));
+            $parts[] = 'protesti a carico di esponenti aziendali: ' . $sn(!empty($neg['has_protests_on_manager']));
+            $parts[] = 'procedure fallimentari a carico di esponenti aziendali: ' . $sn(!empty($neg['has_bankruptcy_proceedings_on_manager']));
+            $v = implode('; ', $parts) . ' (secondo la banca dati)';
+            $add('Esito: ' . $v, 'protesti', $v);
+            foreach (['has_protests' => 'protesti', 'has_bankruptcy_proceedings' => 'una procedura fallimentare', 'has_insolvency_procedures' => 'una procedura concorsuale', 'has_foreclosures' => 'procedure esecutive o pregiudizievoli', 'has_protests_on_manager' => 'protesti a carico di esponenti aziendali', 'has_bankruptcy_proceedings_on_manager' => 'procedure fallimentari a carico di esponenti aziendali'] as $k => $l) {
+                if (!empty($neg[$k])) {
+                    $warn[] = "La banca dati segnala {$l}: verifica con visura e documenti prima di commentarlo nel report.";
+                }
+            }
+            $al = $fd['alerts'] ?? [];
+            if (!empty($al['has_directors_with_crisis_position'])) {
+                $warn[] = 'La banca dati segnala esponenti aziendali con cariche in imprese in crisi.';
+                $add('Segnalazione della banca dati: esponenti aziendali con cariche in imprese in crisi.');
+            }
+            $add('');
+        }
+
+        // --- gruppo
+        $g = $d['group'] ?? null;
+        if (is_array($g) && !empty($g['group_leader']['organization_name'])) {
+            $gl = $g['group_leader'];
+            $add('GRUPPO');
+            $lf = $s($gl['legal_form'] ?? '');
+            $v = 'capogruppo indicata dalla banca dati: ' . $s($gl['organization_name']) . (($t = $s($gl['tax_identifier'] ?? '')) !== '' ? " (C.F. {$t})" : '')
+                . ($lf !== '' ? ', ' . ($forme[$lf] ?? $lf) : '') . (($a = $s($gl['ateco_description'] ?? '')) !== '' ? ", attività: {$a}" : '')
+                . (($y = $s($gl['last_balance_year'] ?? '')) !== '' ? "; ultimo bilancio {$y}" . (isset($gl['net_assets']) ? ' con patrimonio netto di ' . $eur($gl['net_assets']) : '') . (isset($gl['net_profit_for_the_year']) ? ' e risultato di ' . $eur($gl['net_profit_for_the_year']) : '') : '');
+            $others = array_values(array_filter(array_map(static fn($c) => trim((string) ($c['organization_name'] ?? '')), $g['group_companies'] ?? [])));
+            if ($others) {
+                $v .= '; imprese del gruppo censite: ' . implode(', ', $others);
+            }
+            $add('Gruppo: ' . $v, 'gruppo', $v);
+            $add('Per la qualifica di PMI (Racc. 2003/361/CE) contano anche dipendenti, fatturato e attivo delle imprese collegate: la banca dati non li riporta tutti.');
+            $add('');
+        }
+
+        // --- variazioni anagrafiche
+        $hist = $d['history']['history'] ?? [];
+        $ch = [];
+        foreach (is_array($hist) ? $hist : [] as $h) {
+            $until = $date($h['last_validity_date'] ?? '');
+            $u = $until !== '' ? " (fino al {$until})" : '';
+            switch ($h['type'] ?? '') {
+                case 'name':
+                    if (($n = $s($h['name'] ?? '')) !== '') {
+                        $ch[] = "denominazione «{$n}»{$u}";
+                    }
+                    break;
+                case 'legalform':
+                    if (($n = $s($h['legalform'] ?? '')) !== '') {
+                        $ch[] = "forma giuridica: {$n}{$u}";
+                    }
+                    break;
+                case 'ateco':
+                    if (($n = $s($h['ateco2007'] ?? '')) !== '') {
+                        $ch[] = "codice ATECO {$n}" . (($ad = $s($h['ateco_description'] ?? '')) !== '' ? " — {$ad}" : '') . $u;
+                    }
+                    break;
+            }
+        }
+        if ($ch) {
+            $add('VARIAZIONI ANAGRAFICHE REGISTRATE');
+            $v = 'dati anagrafici precedenti secondo la banca dati: ' . implode('; ', $ch);
+            $add('Variazioni: ' . $v, 'altro', $v);
+            $add('');
+        }
+
+        // --- bilanci riclassificati
+        $periods = [];
+        $okPeriods = [];
+        $allChecks = ['passed' => 0, 'total' => 0, 'failed' => []];
+        $note = 'Voce del bilancio riclassificato della banca dati Openapi (servizio Risk), non letta dal bilancio depositato: va confermata con il bilancio o in blocco se le quadrature dell\'esercizio sono superate.';
+        $dict = IR_Catalog::data_dictionary();
+        foreach (($d['financial_report'] ?? []) as $rep) {
+            $year = preg_match('/^(\d{4})/', (string) ($rep['balance_closed_at'] ?? $rep['balance_year'] ?? ''), $m) ? $m[1] : '';
+            if ($year === '') {
+                continue;
+            }
+            [$vals, $derived, $miss, $checks] = self::risk_year($rep);
+            $add("BILANCIO RICLASSIFICATO DELL'ESERCIZIO {$year} (chiuso il " . $date($rep['balance_closed_at'] ?? '') . (($bc = $s($rep['balance_check_details'] ?? '')) !== '' ? "; controllo della banca dati: «{$bc}»" : '') . ')');
+            if (!empty($rep['month_period']) && (int) $rep['month_period'] !== 12) {
+                $warn[] = "L'esercizio {$year} della banca dati dura " . (int) $rep['month_period'] . ' mesi: i confronti con gli altri anni vanno letti con cautela.';
+            }
+            foreach ($vals as $codeKey => $val) {
+                if (!isset($dict[$codeKey])) {
+                    continue;
+                }
+                $t = $dict[$codeKey]['label'] . (isset($derived[$codeKey]) ? ' [' . $derived[$codeKey] . ']' : '') . ': ' . $eur($val);
+                $add($t);
+                $cands[] = [
+                    'id' => 'c' . substr(md5($fid . $codeKey . $year), 0, 10), 'code' => $codeKey, 'period' => $year, 'raw' => $val, 'scale' => 1, 'value' => $val,
+                    'stato' => 'rilevato', 'file_id' => $fid, 'slot' => $slot, 'origine' => 'altro', 'page' => null, 'pos' => 'Riga ' . count($lines),
+                    'quote' => mb_substr($t, 0, 200), 'aff' => 'media', 'note' => $note . (isset($derived[$codeKey]) ? ' Valore ricavato dal plugin: ' . $derived[$codeKey] . '.' : ''),
+                ];
+            }
+            $add("Controlli di quadratura sull'esercizio {$year}: {$checks['passed']} superati su {$checks['total']}" . ($checks['failed'] ? '. Non superati: ' . implode('; ', $checks['failed']) : ''));
+            if ($miss) {
+                $add('Voci non ricavabili da questo schema per il ' . $year . ': ' . implode('; ', $miss) . '.');
+            }
+            $add('');
+            $periods[$year] = true;
+            if ($checks['total'] > 0 && !$checks['failed']) {
+                $okPeriods[] = $year;
+            } else {
+                $warn[] = "Il bilancio riclassificato {$year} della banca dati non quadra (" . implode('; ', $checks['failed'] ?: ['controlli non eseguibili']) . '): non confermarlo senza il bilancio depositato.';
+            }
+            $allChecks['passed'] += $checks['passed'];
+            $allChecks['total'] += $checks['total'];
+            $allChecks['failed'] = array_merge($allChecks['failed'], array_map(static fn($f) => "{$year}: {$f}", $checks['failed']));
+        }
+
+        // --- giudizi e confronto settoriale (solo consultazione: non entrano nei calcoli)
+        $cc = $d['credit_check'] ?? ($fd['credit_check'] ?? null);
+        if (is_array($cc) && ($s($cc['rating'] ?? '') !== '' || $s($cc['risk_score'] ?? '') !== '')) {
+            $add('GIUDIZI DELLA BANCA DATI (non utilizzati nei calcoli del report: metodo non documentato)');
+            $add('Rating della banca dati: ' . $s($cc['rating'] ?? 'n.d.') . '; indicatore di rischio: ' . $s($cc['risk_score'] ?? 'n.d.') . (($rd = $s($cc['risk_score_description'] ?? '')) !== '' ? " ({$rd})" : '') . (isset($cc['operational_credit_limit']) ? '; fido commerciale indicato: ' . $eur($cc['operational_credit_limit']) : '') . (($b = $s($cc['balance_year'] ?? '')) !== '' ? "; bilancio di riferimento {$b}" : ''));
+            $add('');
+        }
+        $sec = $d['sectorization_report'][0] ?? ($d['profiles'] ?? null);
+        if (is_array($sec) && !empty($sec['profiles'])) {
+            $add('CONFRONTO CON IL SETTORE SECONDO LA BANCA DATI (metodo non documentato: solo per consultazione)');
+            $add('Settore: ' . $s($sec['main_industry'] ?? '') . ' (codice ' . $s($sec['main_industry_code'] ?? '') . (isset($sec['positions_count']) ? ', ' . number_format((float) $sec['positions_count'], 0, ',', '.') . ' imprese' : '') . '), esercizio ' . $s($sec['year'] ?? ''));
+            foreach ($sec['profiles'] as $pf) {
+                $add('- ' . $s($pf['name'] ?? '') . ': ' . $s($pf['score_description'] ?? '') . (($tr = $s($pf['trend'] ?? '')) !== '' ? ", {$tr}" : ''));
+            }
+            foreach (($sec['positions'] ?? []) as $po) {
+                if (($po['industry_position'] ?? null) !== null) {
+                    $add('- ' . $s($po['industry_position_description'] ?? '') . ': posizione ' . $s($po['industry_position']) . ' (scala della banca dati da Q1 a Q5)');
+                }
+            }
+            $add('');
+        }
+
+        return [
+            'title' => 'Storico di bilancio e informazioni di rischio da banca dati (Openapi, servizio Risk), consultato il ' . wp_date('d/m/Y', $at),
+            'lines' => $lines, 'info' => $info, 'candidates' => $cands, 'warnings' => $warn, 'profile' => [],
+            'periods' => array_map('strval', array_keys($periods)), 'updated' => $date($reg['last_update_at'] ?? ''),
+            'checks' => $allChecks, 'checks_ok' => $allChecks['total'] > 0 && !$allChecks['failed'], 'checks_ok_periods' => $okPeriods,
+        ];
+    }
+
+    /**
+     * Un esercizio del bilancio riclassificato: voci del plugin, voci ricavate (con la formula),
+     * voci non ricavabili e quadrature. Le voci accorpate si usano solo quando valgono zero o
+     * quando il valore si ricava con certezza (es. B.7 = servizi − godimento beni di terzi).
+     */
+    private static function risk_year(array $rep): array
+    {
+        $num = static fn($v) => is_numeric($v) ? (float) $v : null;
+        $fmt = static fn(float $v): string => number_format($v, 0, ',', '.');
+        $sp = [];
+        $deb = ['oltre' => [], 'correnti' => []];
+        $att = true;
+        $grp = null;
+        foreach (($rep['balance_sheet'] ?? []) as $row) {
+            $l = trim(str_replace('`', "'", (string) ($row['label'] ?? '')));
+            $v = $num($row['group_value'] ?? null);
+            if ($v === null) {
+                continue;
+            }
+            if ($l === 'Debiti oltre il b.t.') {
+                $grp = 'oltre';
+                $sp['D_OLTRE'] = $v;
+                continue;
+            }
+            if ($l === 'Debiti Correnti') {
+                $grp = 'correnti';
+                $sp['D_CORR'] = $v;
+                continue;
+            }
+            if (str_starts_with($l, 'di cui ')) {
+                if ($grp) {
+                    $deb[$grp][$l] = $v;
+                } elseif ($l === 'di cui verso clienti') {
+                    $sp['CLIENTI'] = $v;
+                }
+                continue;
+            }
+            $grp = null;
+            if ($l === 'Ratei e risconti') {
+                $sp[$att ? 'RATEI_ATT' : 'RATEI_PASS'] = $v;
+                continue;
+            }
+            if ($l === 'TOTALE ATTIVO') {
+                $att = false;
+            }
+            $sp[$l] = $v;
+        }
+        $mcc = [];
+        foreach (array_merge($rep['balance_sheet_mcc'] ?? [], $rep['profile_and_loss_account_mcc'] ?? []) as $row) {
+            if (($v = $num($row['group_value'] ?? null)) !== null) {
+                $mcc[trim((string) $row['label'])] = $v;
+            }
+        }
+        $ce = [];
+        foreach (($rep['profile_and_loss_account'] ?? []) as $row) {
+            if (($v = $num($row['group_value'] ?? null)) !== null) {
+                $ce[trim(str_replace('`', "'", (string) $row['label']))] = $v;
+            }
+        }
+
+        $out = [];
+        $derived = [];
+        $miss = [];
+        $put = static function (string $code, ?float $v) use (&$out) {
+            if ($v !== null) {
+                $out[$code] = $v;
+            }
+        };
+        // Stato patrimoniale
+        $put('SP_A', $mcc['Crediti verso soci per versamenti ancora dovuti'] ?? null);
+        $put('SP_BI', $sp['Immobilizzazioni immateriali'] ?? null);
+        $put('SP_BII', $sp['Immobilizzazioni materiali'] ?? null);
+        $put('SP_BIII', $sp['Immobilizzazioni finanziarie'] ?? null);
+        $put('SP_CI', $sp['Rimanenze'] ?? null);
+        $put('SP_CII_TOT', $sp['Crediti'] ?? null);
+        $oltreCred = $mcc["Crediti esigibili oltre l'esercizio successivo"] ?? null;
+        $put('SP_CII_OLTRE', $oltreCred);
+        if (isset($sp['CLIENTI']) && $oltreCred !== null && abs($oltreCred) < 0.5) {
+            $out['SP_CII_CLIENTI'] = $sp['CLIENTI']; // nessun credito oltre l'esercizio: i crediti verso clienti sono tutti entro
+        } elseif (isset($sp['CLIENTI'])) {
+            $miss[] = 'crediti verso clienti entro l\'esercizio (la banca dati non distingue la quota oltre)';
+        }
+        $put('SP_CIII', $sp['Attività finanzarie'] ?? ($sp['Attività finanziarie'] ?? null));
+        $put('SP_CIV', $sp['Liquidità'] ?? null);
+        $put('SP_D_ATT', $sp['RATEI_ATT'] ?? null);
+        $put('SP_TOT_ATT', $sp['TOTALE ATTIVO'] ?? null);
+        $put('SP_PN', $sp['PATRIMONIO NETTO'] ?? null);
+        $put('SP_PN_VIII', $sp['Utili esercizi precedenti'] ?? null);
+        $put('SP_PN_IX', $sp["Risultato d'esercizio"] ?? null);
+        $put('SP_B_FONDI', $sp['Fondi per rischi e oneri'] ?? null);
+        $put('SP_C_TFR', $sp['TFR'] ?? null);
+        $put('SP_D_OLTRE', $sp['D_OLTRE'] ?? null);
+        $put('SP_D_ENTRO', $sp['D_CORR'] ?? null);
+        if (isset($sp['D_OLTRE'], $sp['D_CORR'])) {
+            $out['SP_D_TOT'] = $sp['D_OLTRE'] + $sp['D_CORR'];
+            $derived['SP_D_TOT'] = 'debiti oltre ' . $fmt($sp['D_OLTRE']) . ' + debiti correnti ' . $fmt($sp['D_CORR']);
+        }
+        $o = $deb['oltre'];
+        $c = $deb['correnti'];
+        $put('SP_D4_OLTRE', $o['di cui verso banche'] ?? null);
+        $put('SP_D4_ENTRO', $c['di cui verso banche'] ?? null);
+        foreach (['SP_D12' => 'di cui tributari', 'SP_D13' => 'di cui previdenziali'] as $codeKey => $lbl) {
+            if (isset($o[$lbl], $c[$lbl])) {
+                $out[$codeKey . '_OLTRE'] = $o[$lbl];
+                $out[$codeKey] = $o[$lbl] + $c[$lbl];
+                $derived[$codeKey] = 'quota oltre ' . $fmt($o[$lbl]) . ' + quota corrente ' . $fmt($c[$lbl]);
+            }
+        }
+        // fornitori: la banca dati riporta solo la quota corrente; il totale è certo solo se i debiti
+        // oltre l'esercizio sono interamente spiegati dalle voci elencate (quindi nessun fornitore oltre)
+        if (isset($c['di cui verso fornitori'], $sp['D_OLTRE']) && abs(array_sum($o) - $sp['D_OLTRE']) < 0.5) {
+            $out['SP_D7'] = $c['di cui verso fornitori'];
+            $derived['SP_D7'] = 'quota corrente ' . $fmt($c['di cui verso fornitori']) . '; nessun debito verso fornitori oltre l\'esercizio, perché i debiti oltre (' . $fmt($sp['D_OLTRE']) . ') coincidono con la somma delle voci elencate';
+        } elseif (isset($c['di cui verso fornitori'])) {
+            $miss[] = 'debiti verso fornitori (D.7): la banca dati riporta solo la quota corrente e i debiti oltre l\'esercizio non sono tutti attribuiti';
+        }
+        $put('SP_E_PASS', $sp['RATEI_PASS'] ?? null);
+        $put('SP_TOT_PASS', $sp['TOTALE PASSIVO'] ?? null);
+
+        // Conto economico
+        $map = ['RICAVI VENDITE E PRESTAZIONI' => 'CE_A1', 'Variazione semilavorati e prodotti' => 'CE_A2', 'Lavori in corso' => 'CE_A3', 'Incrementi immobiliz. per lavori interni' => 'CE_A4',
+            'Altri ricavi e proventi' => 'CE_A5', 'VALORE DELLA PRODUZIONE' => 'CE_A_TOT', 'Materie prime, sussidiarie,di consumo' => 'CE_B6', 'Costi del personale' => 'CE_B9',
+            'Oneri diversi di gestione' => 'CE_B14', 'Interessi e altri oneri finanziari' => 'CE_C17', 'Utile/perdita su cambi' => 'CE_C17BIS',
+            'RISULTATO ANTE IMPOSTE' => 'CE_EBT', 'Imposte sul reddito' => 'CE_20', "RISULTATO D'ESERCIZIO" => 'CE_21'];
+        foreach ($map as $l => $codeKey) {
+            $put($codeKey, $ce[$l] ?? null);
+        }
+        $put('CE_B8', $mcc['Spese per godimento beni di terzi'] ?? null);
+        $put('CE_B10', $mcc['Totale ammortamenti e svalutazioni'] ?? null);
+        $put('CE_B_TOT', $mcc['Totale costi della produzione'] ?? null);
+        $put('CE_D_TOT', $mcc['Totale delle rettifiche di valore di attività finanziarie'] ?? null);
+        if (isset($ce['Costi per servizi'], $mcc['Spese per godimento beni di terzi'])) {
+            $out['CE_B7'] = $ce['Costi per servizi'] - $mcc['Spese per godimento beni di terzi'];
+            $derived['CE_B7'] = '«Costi per servizi» ' . $fmt($ce['Costi per servizi']) . ', che nella banca dati comprendono il godimento di beni di terzi, − «Spese per godimento beni di terzi» ' . $fmt($mcc['Spese per godimento beni di terzi']);
+        } else {
+            $miss[] = 'costi per servizi (B.7) separati dal godimento di beni di terzi (B.8)';
+        }
+        // B.11: il segno si ricava dall'identità del valore aggiunto della banca dati
+        $var = $ce['Var rim mat prime e merci'] ?? null;
+        if ($var !== null && abs($var) < 0.5) {
+            $out['CE_B11'] = 0.0;
+        } elseif ($var !== null && isset($ce['VALORE DELLA PRODUZIONE'], $ce['Materie prime, sussidiarie,di consumo'], $ce['Costi per servizi'], $ce['VALORE AGGIUNTO'])) {
+            $base = $ce['VALORE DELLA PRODUZIONE'] - $ce['Materie prime, sussidiarie,di consumo'] - $ce['Costi per servizi'];
+            if (abs($base - $var - $ce['VALORE AGGIUNTO']) <= 2) {
+                $out['CE_B11'] = $var;
+            } elseif (abs($base + $var - $ce['VALORE AGGIUNTO']) <= 2) {
+                $out['CE_B11'] = -$var;
+                $derived['CE_B11'] = 'segno ricavato dal valore aggiunto della banca dati';
+            } else {
+                $miss[] = 'variazione delle rimanenze di materie (B.11): segno non ricostruibile';
+            }
+        }
+        $acc = $ce['Accantonamenti per rischi e oneri diversi'] ?? null;
+        if ($acc !== null && abs($acc) < 0.5) {
+            $out['CE_B12'] = 0.0;
+            $out['CE_B13'] = 0.0;
+        } elseif ($acc !== null) {
+            $miss[] = 'accantonamenti per rischi (B.12) e altri accantonamenti (B.13), accorpati nella banca dati (' . $fmt($acc) . ')';
+        }
+        $prov = $ce['Proventi finanziari'] ?? null;
+        if ($prov !== null && abs($prov) < 0.5) {
+            $out['CE_C15'] = 0.0;
+            $out['CE_C16'] = 0.0;
+        } elseif ($prov !== null) {
+            $miss[] = 'proventi da partecipazioni (C.15) e altri proventi finanziari (C.16), accorpati nella banca dati (' . $fmt($prov) . ')';
+        }
+        if (isset($ce['RISULTATO CORRENTE'], $ce['RISULTATO OPERATIVO'])) {
+            $out['CE_C_TOT'] = $ce['RISULTATO CORRENTE'] - $ce['RISULTATO OPERATIVO'];
+            $derived['CE_C_TOT'] = 'risultato corrente ' . $fmt($ce['RISULTATO CORRENTE']) . ' − risultato operativo ' . $fmt($ce['RISULTATO OPERATIVO']);
+        }
+        $miss[] = 'composizione del patrimonio netto (capitale, riserve legale, statutaria e altre: la banca dati le accorpa)';
+
+        // Quadrature (tolleranza 2 euro)
+        $checks = ['passed' => 0, 'total' => 0, 'failed' => []];
+        $chk = static function (string $label, array $terms, ?float $total) use (&$checks, $fmt) {
+            if ($total === null || in_array(null, $terms, true)) {
+                return;
+            }
+            $checks['total']++;
+            $diff = array_sum($terms) - $total;
+            if (abs($diff) <= 2) {
+                $checks['passed']++;
+            } else {
+                $checks['failed'][] = "{$label}: differenza di " . $fmt($diff) . ' euro';
+            }
+        };
+        $g = static fn(string $k) => $out[$k] ?? null;
+        $chk('Totale attivo', [$g('SP_BI'), $g('SP_BII'), $g('SP_BIII'), $g('SP_CI'), $g('SP_CII_TOT'), $g('SP_CIII'), $g('SP_CIV'), $g('SP_D_ATT'), $out['SP_A'] ?? 0.0], $g('SP_TOT_ATT'));
+        $chk('Totale passivo', [$g('SP_PN'), $g('SP_B_FONDI'), $g('SP_C_TFR'), $g('SP_D_TOT'), $g('SP_E_PASS')], $g('SP_TOT_PASS'));
+        $chk('Totale attivo = totale passivo', [$g('SP_TOT_ATT')], $g('SP_TOT_PASS'));
+        $chk('Costi della produzione = somma delle voci B', [$g('CE_B6'), $g('CE_B7'), $g('CE_B8'), $g('CE_B9'), $g('CE_B10'), $g('CE_B11'), $g('CE_B12'), $g('CE_B13'), $g('CE_B14')], $g('CE_B_TOT'));
+        $chk('Risultato operativo = A − B', [$g('CE_A_TOT'), isset($out['CE_B_TOT']) ? -$out['CE_B_TOT'] : null], $ce['RISULTATO OPERATIVO'] ?? null);
+        $chk('Risultato prima delle imposte = risultato operativo + C + D', [$ce['RISULTATO OPERATIVO'] ?? null, $g('CE_C_TOT'), $g('CE_D_TOT')], $g('CE_EBT'));
+        $chk('Utile = risultato prima delle imposte − imposte', [$g('CE_EBT'), isset($out['CE_20']) ? -$out['CE_20'] : null], $g('CE_21'));
+        $chk('Utile del Conto economico = utile dello Stato patrimoniale', [$g('CE_21')], $g('SP_PN_IX'));
+        if (isset($ce['Oneri straordinari e svalutazioni di attività finanziarie'], $ce['Proventi straordinari e rivalutazioni di attività finanziarie'])
+            && abs($ce['Oneri straordinari e svalutazioni di attività finanziarie']) + abs($ce['Proventi straordinari e rivalutazioni di attività finanziarie']) > 0.5) {
+            $miss[] = 'proventi e oneri straordinari (schema anteriore al 2016), accorpati con le rettifiche di valore';
+        }
+        return [$out, $derived, $miss, $checks];
     }
 
     /** Gruppo di una carica dalla sua descrizione (italiana dalla legenda, altrimenti quella originale). */

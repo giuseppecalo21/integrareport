@@ -188,7 +188,7 @@ FORMATO DI USCITA
         foreach (IR_Context::infos($state) as $i) {
             $campo = IR_Catalog::info_fields()[$i['field']] ?? $i['field'];
             $anno = $i['year'] ? " (rif. {$i['year']})" : '';
-            $db = ($i['slot'] ?? '') === IR_Openapi::SLOT ? ' — fonte: banca dati commerciale (non è un documento ufficiale: se lo usi, presentalo come dato risultante dalla banca dati)' : '';
+            $db = IR_Openapi::is_db_slot($i['slot'] ?? '') ? ' — fonte: banca dati commerciale (non è un documento ufficiale: se lo usi, presentalo come dato risultante dalla banca dati)' : '';
             if (in_array($i['field'], IR_Catalog::INFO_ATOMICHE, true)) {
                 $infoLines[] = "- identificativo [[I:{$i['id']}]] — {$campo}: " . mb_substr($i['value'], 0, 300) . $db;
             } else {

@@ -37,6 +37,9 @@ final class IR_Admin
         register_setting('ir_settings', 'ir_openapi_key', ['type' => 'string', 'sanitize_callback' => [self::class, 'sanitize_openapi_key']]);
         register_setting('ir_settings', 'ir_openapi_endpoint', ['type' => 'string', 'sanitize_callback' => fn($v) => isset(IR_Openapi::ENDPOINTS[$v]) ? $v : 'IT-full', 'default' => 'IT-full']);
         register_setting('ir_settings', 'ir_openapi_url', ['type' => 'string', 'sanitize_callback' => fn($v) => preg_match('#^https://[^\s/]+#', trim((string) $v)) ? rtrim(esc_url_raw(trim((string) $v)), '/') : IR_Openapi::DEFAULT_URL, 'default' => IR_Openapi::DEFAULT_URL]);
+        register_setting('ir_settings', 'ir_openapi_risk', ['type' => 'boolean', 'sanitize_callback' => fn($v) => (bool) $v, 'default' => false]);
+        register_setting('ir_settings', 'ir_openapi_risk_url', ['type' => 'string', 'sanitize_callback' => fn($v) => preg_match('#^https://[^\s/]+#', trim((string) $v)) ? rtrim(esc_url_raw(trim((string) $v)), '/') : IR_Openapi::DEFAULT_RISK_URL, 'default' => IR_Openapi::DEFAULT_RISK_URL]);
+        register_setting('ir_settings', 'ir_openapi_risk_price', ['type' => 'number', 'sanitize_callback' => fn($v) => max(0, min(100, (float) str_replace(',', '.', (string) $v))), 'default' => 1.10]);
         register_setting('ir_settings', 'ir_openapi_price', ['type' => 'number', 'sanitize_callback' => fn($v) => max(0, min(100, (float) str_replace(',', '.', (string) $v))), 'default' => 0.30]);
     }
 
@@ -94,7 +97,8 @@ final class IR_Admin
             'exts' => IR_Rest::EXTS,
             'maxMb' => (int) get_option('ir_max_mb', 20),
             'hasKey' => IR_Claude::api_key() !== '',
-            'openapi' => ['enabled' => IR_Openapi::configured(), 'service' => IR_Openapi::ENDPOINTS[IR_Openapi::endpoint()], 'price' => IR_Openapi::price(), 'cacheDays' => IR_Claude::cache_days()],
+            'openapi' => ['enabled' => IR_Openapi::configured(), 'service' => IR_Openapi::ENDPOINTS[IR_Openapi::endpoint()], 'price' => IR_Openapi::price(), 'cacheDays' => IR_Claude::cache_days(),
+                'risk' => IR_Openapi::risk_enabled(), 'riskPrice' => IR_Openapi::risk_price()],
             'model' => self::model_summary(),
             'user' => $u->display_name,
             'settingsUrl' => current_user_can('manage_options') ? admin_url('admin.php?page=integra-report-settings') : '',
@@ -224,6 +228,12 @@ final class IR_Admin
                     <tr><th scope="row"><label for="ir_openapi_url">Indirizzo del servizio</label></th><td>
                         <input type="url" id="ir_openapi_url" name="ir_openapi_url" class="regular-text code" value="<?php echo esc_attr(IR_Openapi::base_url()); ?>">
                         <p class="description">Predefinito: <code><?php echo esc_html(IR_Openapi::DEFAULT_URL); ?></code>. Per le prove si può indicare l'indirizzo di test riportato nella console Openapi.</p>
+                    </td></tr>
+                    <tr><th scope="row">Storico di bilancio e rischi</th><td>
+                        <label><input type="checkbox" name="ir_openapi_risk" value="1" <?php checked((bool) get_option('ir_openapi_risk', false)); ?>> Interroga anche il servizio Risk «credit score top» (<code><?php echo esc_html(IR_Openapi::RISK_ENDPOINT); ?></code>)</label>
+                        <p class="description">Aggiunge la scheda A8: fino a tre esercizi di bilancio riclassificato (con quadrature per anno), protesti, procedure e pregiudizievoli, capogruppo, variazioni anagrafiche. Il token deve essere abilitato anche a questo servizio. Rating, indici e confronto settoriale della banca dati restano solo nella scheda, per consultazione.</p>
+                        <p><label>Indirizzo <input type="url" name="ir_openapi_risk_url" class="regular-text code" value="<?php echo esc_attr(IR_Openapi::risk_url()); ?>"></label>
+                        &nbsp; <label>Prezzo per consultazione (€, IVA esclusa) <input type="number" step="0.001" min="0" name="ir_openapi_risk_price" value="<?php echo esc_attr((string) IR_Openapi::risk_price()); ?>"></label></p>
                     </td></tr>
                     <tr><th scope="row"><label for="ir_openapi_price">Prezzo per consultazione (€, IVA esclusa)</label></th><td>
                         <input type="number" step="0.001" min="0" id="ir_openapi_price" name="ir_openapi_price" value="<?php echo esc_attr((string) IR_Openapi::price()); ?>">

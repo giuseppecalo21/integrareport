@@ -264,7 +264,7 @@ final class IR_Rest
         $only = $req->get_param('files');
         $items = [];
         foreach ($state['files'] as $f) {
-            if ($f['slot'] === IR_Openapi::SLOT) {
+            if (IR_Openapi::is_db_slot($f['slot'])) {
                 continue; // la scheda della banca dati si aggiorna con una nuova consultazione, non con l'AI
             }
             if (is_array($only) && $only) {
@@ -291,7 +291,8 @@ final class IR_Rest
         if ($code === '' && empty($b['request_id'])) {
             $code = (string) (IR_Store::load($id)['profile']['partita_iva'] ?? '');
         }
-        $res = IR_Openapi::lookup($id, $code, !empty($b['refresh']), sanitize_text_field((string) ($b['request_id'] ?? '')));
+        $service = ($b['service'] ?? '') === 'risk' ? 'risk' : 'company';
+        $res = IR_Openapi::lookup($id, $code, !empty($b['refresh']), sanitize_text_field((string) ($b['request_id'] ?? '')), $service);
         $out = self::payload($id);
         $out['openapi'] = $res;
         return $out;

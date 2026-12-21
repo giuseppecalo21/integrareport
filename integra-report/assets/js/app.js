@@ -23,7 +23,8 @@
     advising: {},
     prevStep: null,
     fx: { factory: null, pending: null },
-    lookup: null, // ultima consultazione della banca dati imprese
+    lookup: null, // ultima consultazione della banca dati imprese (Company)
+    lookupRisk: null, // ultima consultazione dello storico e dei rischi (Risk)
   };
 
   // ------------------------------------------------------------------ utilità
@@ -451,9 +452,10 @@
     const file = S.rep.files.find((f) => f.slot === 'A7');
     const L = S.lookup && S.lookup.report === S.rep.id ? S.lookup : null;
     let body = '';
+    const pendingBox = (X, svc) => `<div class="ir-alert ir-alert-warn">${I('clock')}<div>La banca dati sta ancora elaborando la richiesta${svc === 'risk' ? ' dello storico di bilancio' : ''} per ${esc(X.code)}. Riprova tra qualche secondo: il controllo non comporta un nuovo addebito.
+        <div class="ir-lookup-again"><button type="button" class="ir-btn ir-btn-ghost ir-btn-sm" data-a="lookup-check" data-service="${svc}" ${S.busy ? 'disabled' : ''}>${I('refresh')} Controlla di nuovo</button></div></div></div>`;
     if (L && L.status === 'pending') {
-      body = `<div class="ir-alert ir-alert-warn">${I('clock')}<div>La banca dati sta ancora elaborando la richiesta per ${esc(L.code)}. Riprova tra qualche secondo: il controllo non comporta un nuovo addebito.
-        <div class="ir-lookup-again"><button type="button" class="ir-btn ir-btn-ghost ir-btn-sm" data-a="lookup-check" ${S.busy ? 'disabled' : ''}>${I('refresh')} Controlla di nuovo</button></div></div></div>`;
+      body = pendingBox(L, 'company');
     } else if (L && L.status === 'done') {
       const rows = L.proposals.map((x) => `<tr class="${x.same ? 'same' : ''}">
           <td><label class="ir-lookup-c"><input type="checkbox" data-prop="${esc(x.field)}" ${x.same ? '' : 'checked'}> ${esc(PROFILE_LABELS[x.field] || x.field)}</label></td>
@@ -466,8 +468,24 @@
     } else if (file) {
       body = `<div class="ir-lookup-meta">${I('check')} Scheda A7 acquisita il ${esc(dateIt(file.uploaded_at))}: <a href="${fileUrl(file.id)}" target="_blank" rel="noopener">${esc(file.name)}</a></div>`;
     }
+    // storico di bilancio e rischi (scheda A8)
+    const fileR = S.rep.files.find((f) => f.slot === 'A8');
+    const R = S.lookupRisk && S.lookupRisk.report === S.rep.id ? S.lookupRisk : null;
+    if (R && R.status === 'pending') {
+      body += pendingBox(R, 'risk');
+    } else if (R && R.status === 'error') {
+      body += `<div class="ir-alert ir-alert-warn">${I('alert')}<div>Storico di bilancio non acquisito: ${esc(R.message)}</div></div>`;
+    } else if (R && R.status === 'done') {
+      const yrs = R.periods.slice().sort().join(', ');
+      const ok = R.checks_ok_periods.length;
+      body += `<div class="ir-lookup-meta">${I('check')} Storico di bilancio acquisito${R.cached ? ' dalla memoria, senza costi' : ''}: ${yrs ? `esercizi ${esc(yrs)}` : 'nessun esercizio'} · quadrature superate per ${ok} su ${R.periods.length} · ${plural(R.values, 'voce', 'voci')}${fileR ? ` · <a href="${fileUrl(fileR.id)}" target="_blank" rel="noopener">apri la scheda A8</a>` : ''}</div>
+        ${R.warnings.length ? `<div class="ir-alert ir-alert-warn">${I('alert')}<div>${R.warnings.map(esc).join('<br>')}</div></div>` : ''}`;
+    } else if (fileR) {
+      body += `<div class="ir-lookup-meta">${I('check')} Scheda A8 (storico e rischi) acquisita il ${esc(dateIt(fileR.uploaded_at))}: <a href="${fileUrl(fileR.id)}" target="_blank" rel="noopener">${esc(fileR.name)}</a></div>`;
+    }
+    const priceTxt = O.risk ? `circa ${eur(O.price + O.riskPrice)} + IVA a consultazione (${esc(O.service)} ${eur(O.price)} + storico di bilancio e rischi ${eur(O.riskPrice)})` : `servizio ${esc(O.service)}: circa ${eur(O.price)} + IVA a consultazione`;
     return `<form data-a="lookup" class="ir-card ir-lookup ir-rise">
-      ${head(`Banca dati Openapi, servizio ${esc(O.service)}: circa ${eur(O.price)} + IVA a consultazione${O.cacheDays ? `; la stessa partita IVA viene ripresa dalla memoria senza costi per ${O.cacheDays} giorni` : ''}. Non usa l'AI.`)}
+      ${head(`Banca dati Openapi, ${priceTxt}${O.cacheDays ? `; la stessa partita IVA viene ripresa dalla memoria senza costi per ${O.cacheDays} giorni` : ''}. Non usa l'AI.`)}
       <div class="ir-lookup-f"><input name="code" value="${esc(S.rep.profile.partita_iva)}" placeholder="Partita IVA o codice fiscale" autocomplete="off" required>
         <button class="ir-btn ir-btn-primary" type="submit" ${S.busy ? 'disabled' : ''}>${I('search')} Cerca</button>
         <label class="ir-lookup-c ir-muted"><input type="checkbox" name="refresh" value="1"> ignora la memoria (nuova consultazione a pagamento)</label></div>
@@ -481,15 +499,15 @@
     if (!ds) return '';
     const todo = ds.entries.filter((e) => e.db_only && e.status === 'to_verify');
     if (!todo.length) return '';
-    const f = S.rep.files.find((x) => x.slot === 'A7');
-    const doc = f && ds.docs[f.id];
-    const ck = doc && doc.checks;
-    const years = [...new Set(todo.map((e) => e.period))].join(', ');
-    const ckTxt = ck && ck.total ? `Quadrature della banca dati: ${ck.passed} superate su ${ck.total}${ck.failed && ck.failed.length ? ` (non superate: ${esc(ck.failed.join('; '))})` : ''}.` : 'Quadrature della banca dati non eseguibili.';
-    return `<div class="ir-alert ${doc && doc.checks_ok ? 'ir-alert-info' : 'ir-alert-warn'} ir-dbbanner">${I('alert')}<div>
-      <b>${plural(todo.length, 'dato di bilancio arriva', 'dati di bilancio arrivano')} solo dalla banca dati</b> (esercizio ${esc(years)}) e ${todo.length === 1 ? 'è' : 'sono'} da verificare. ${ckTxt}
-      Se carichi il bilancio di quell'esercizio i valori si confrontano da soli e, in caso di differenza, prevale il bilancio.
-      ${doc && doc.checks_ok ? `<div class="ir-lookup-again"><button class="ir-btn ir-btn-ghost ir-btn-sm" data-a="db-confirm" ${S.busy ? 'disabled' : ''}>${I('check')} Conferma in blocco i ${todo.length} dati</button></div>` : ''}
+    const docs = S.rep.files.filter((x) => x.slot === 'A7' || x.slot === 'A8').map((x) => ({ slot: x.slot, doc: ds.docs[x.id] })).filter((x) => x.doc);
+    const years = [...new Set(todo.map((e) => e.period))].sort().join(', ');
+    const okYears = new Set(docs.flatMap((x) => (x.doc.checks_ok_periods || []).map(String)));
+    const ckTxt = docs.map((x) => { const ck = x.doc.checks || {}; return ck.total ? `scheda ${x.slot}: quadrature superate ${ck.passed} su ${ck.total}${ck.failed && ck.failed.length ? ` (non superate: ${esc(ck.failed.join('; '))})` : ''}` : `scheda ${x.slot}: quadrature non eseguibili`; }).join('; ');
+    const confirmable = todo.filter((e) => okYears.has(String(e.period))).length;
+    return `<div class="ir-alert ${confirmable ? 'ir-alert-info' : 'ir-alert-warn'} ir-dbbanner">${I('alert')}<div>
+      <b>${plural(todo.length, 'dato di bilancio arriva', 'dati di bilancio arrivano')} solo dalla banca dati</b> (${years.includes(',') ? 'esercizi' : 'esercizio'} ${esc(years)}) e ${todo.length === 1 ? 'è' : 'sono'} da verificare. ${ckTxt ? ckTxt.charAt(0).toUpperCase() + ckTxt.slice(1) + '.' : ''}
+      Se carichi il bilancio di un esercizio i valori si confrontano da soli e, in caso di differenza, prevale il bilancio.
+      ${confirmable ? `<div class="ir-lookup-again"><button class="ir-btn ir-btn-ghost ir-btn-sm" data-a="db-confirm" ${S.busy ? 'disabled' : ''}>${I('check')} Conferma in blocco ${confirmable === todo.length ? `i ${todo.length} dati` : `${confirmable} dati su ${todo.length} (esercizi con quadrature superate)`}</button></div>` : ''}
     </div></div>`;
   }
 
@@ -718,7 +736,7 @@
         <span class="ir-xfile-ico">${I(st === 'done' ? 'check' : st === 'error' ? 'alert' : 'file')}</span>
         <div class="ir-xfile-b"><div><span class="ir-code">${f.slot}</span> <a href="${fileUrl(f.id)}" target="_blank" rel="noopener">${esc(f.name)}</a></div>
         <div class="ir-muted">${info}${doc ? ` · riconosciuto come: ${esc(doc.tipo)} · scala: ${esc(doc.scala)}` : ''}</div>${mismatch}</div>
-        ${f.slot === 'A7' ? '' : `<button class="ir-btn ir-btn-ghost ir-btn-sm" data-a="reextract" data-id="${f.id}" ${jobActive() ? 'disabled' : ''}>${I('refresh')} ${st === 'done' ? 'Ri-estrai' : 'Estrai'}</button>`}
+        ${f.slot === 'A7' || f.slot === 'A8' ? '' : `<button class="ir-btn ir-btn-ghost ir-btn-sm" data-a="reextract" data-id="${f.id}" ${jobActive() ? 'disabled' : ''}>${I('refresh')} ${st === 'done' ? 'Ri-estrai' : 'Estrai'}</button>`}
       </div>`;
     }).join('');
 
@@ -1470,9 +1488,16 @@
           guard(async () => { const r = await api(`/reports/${S.rep.id}/openapi-confirm`, { method: 'POST' }); const n = r.confirmed; delete r.confirmed; S.rep = r; await loadDataset(); flash(`${plural(n, 'dato confermato', 'dati confermati')}: ora puoi calcolare gli indicatori.`, 'ok'); });
         }
         break;
-      case 'lookup-check':
-        guard(async () => { const r = await api(`/reports/${S.rep.id}/openapi`, { method: 'POST', json: { request_id: S.lookup.id } }); S.lookup = { ...r.openapi, report: r.id }; delete r.openapi; S.rep = r; });
+      case 'lookup-check': {
+        const svc = el.dataset.service === 'risk' ? 'risk' : 'company';
+        const cur = svc === 'risk' ? S.lookupRisk : S.lookup;
+        guard(async () => {
+          const r = await api(`/reports/${S.rep.id}/openapi`, { method: 'POST', json: { request_id: cur.id, service: svc } });
+          const res = { ...r.openapi, report: r.id }; delete r.openapi; S.rep = r;
+          if (svc === 'risk') S.lookupRisk = res; else S.lookup = res;
+        });
         break;
+      }
       case 'lookup-apply': {
         const form = root.querySelector('form[data-a="save-profile"]');
         const fd = form ? Object.fromEntries(new FormData(form).entries()) : {};
@@ -1570,7 +1595,17 @@
     if (a === 'create') {
       guard(async () => { const r = await api('/reports', { method: 'POST', json: { title: fd.title } }); await openReport(r.id); });
     } else if (a === 'lookup') {
-      guard(async () => { const r = await api(`/reports/${S.rep.id}/openapi`, { method: 'POST', json: { code: fd.code, refresh: !!fd.refresh } }); S.lookup = { ...r.openapi, report: r.id }; delete r.openapi; S.rep = r; });
+      guard(async () => {
+        const r = await api(`/reports/${S.rep.id}/openapi`, { method: 'POST', json: { code: fd.code, refresh: !!fd.refresh } });
+        S.lookup = { ...r.openapi, report: r.id }; delete r.openapi; S.rep = r;
+        if ((B.openapi || {}).risk && S.lookup.status === 'done') {
+          // storico di bilancio e rischi: un errore qui non annulla l'anagrafica già acquisita
+          try {
+            const r2 = await api(`/reports/${S.rep.id}/openapi`, { method: 'POST', json: { code: fd.code, refresh: !!fd.refresh, service: 'risk' } });
+            S.lookupRisk = { ...r2.openapi, report: r2.id }; delete r2.openapi; S.rep = r2;
+          } catch (e) { S.lookupRisk = { status: 'error', message: e.message, report: S.rep.id }; }
+        }
+      });
     } else if (a === 'save-profile') {
       const profile = {};
       PROFILE_KEYS.forEach((k) => { if (fd[k] !== undefined) profile[k] = fd[k]; });
