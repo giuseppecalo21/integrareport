@@ -1,39 +1,1056 @@
 {
-  "data": {
-    "pec": "ESEMPIO@PEC.EXAMPLE.IT",
-    "publicTenders": [{ "year": "2021", "applied": 41, "won": 42, "value": 13812.52000000000043655745685100555419921875 }],
-    "managers": [
-      { "name": "MARIO", "surname": "ROSSI", "roles": [{ "role": { "code": "AUN", "description": "Managing director" }, "roleStartDate": "2020-09-10T00:00:00" }], "gender": { "code": "M", "description": "Man" }, "taxCode": "RSSMRA80A01H501U", "birthDate": "1980-01-01T00:00:00", "age": 46, "birthTown": "ROMA (RM)", "isLegalRepresentative": true },
-      { "companyName": "ESEMPIO HOLDING SRL", "roles": [{ "role": { "code": "SOU", "description": "Sole owner" }, "roleStartDate": "2022-12-05T00:00:00" }], "taxCode": "01234567897", "isLegalRepresentative": false },
-      { "name": "LUCIA", "surname": "BIANCHI", "roles": [{ "role": { "code": "PP", "description": "Special representative/agent" }, "roleStartDate": "2013-10-17T00:00:00" }], "taxCode": "BNCLCU85M41F205X", "birthDate": "1985-08-01T00:00:00", "isLegalRepresentative": false },
-      { "name": "PAOLO", "surname": "VERDI", "roles": [{ "role": { "code": "XYZ", "description": "Chairman of the board" }, "roleStartDate": "2021-01-01T00:00:00" }], "isLegalRepresentative": false }
+ "data": {
+  "pec": "ESEMPIO@PEC.EXAMPLE.IT",
+  "publicTenders": [
+   {
+    "year": "2021",
+    "applied": 41,
+    "won": 42,
+    "value": 13812.52
+   }
+  ],
+  "managers": [
+   {
+    "name": "MARIO",
+    "surname": "ROSSI",
+    "roles": [
+     {
+      "role": {
+       "code": "AUN",
+       "description": "Managing director"
+      },
+      "roleStartDate": "2020-09-10T00:00:00"
+     }
     ],
-    "shareholders": [{ "shareholdersInformation": [{ "taxCode": "01234567897", "companyName": "ESEMPIO HOLDING SRL", "sinceDate": "2022-11-23T00:00:00", "streetName": "VIA ESEMPIO 1" }], "percentShare": 100 }],
-    "productionValue": [{ "code": "IIC124", "value": 4432761 }],
-    "companyDetails": { "vatCode": "12345678903", "taxCode": "12345678903", "lastUpdateDate": "2023-03-08T11:25:08.0331456Z", "cciaa": "RM", "reaCode": "1378273", "companyName": "ESEMPIO SPA", "officeType": { "code": "SSL", "description": "Administrative headquarter and registered office" } },
-    "legalForm": { "legalForm": { "code": "SC", "description": "Joint stock business" }, "detailedLegalForm": { "code": "SR", "description": "Limited liability company/ limited company" } },
-    "companyStatus": { "activityStatus": { "code": "A", "description": "Enable" } },
-    "companyDates": { "registrationDate": "2013-07-19T00:00:00", "startDate": "2013-10-20T00:00:00", "incorporationDate": "2013-07-11T00:00:00" },
-    "address": { "streetName": "VIALE ESEMPIO, 221", "zipCode": "00143", "town": "ROMA", "province": { "code": "RM", "description": "ROMA" }, "region": { "code": "12", "description": "LAZIO" }, "country": { "code": "IT", "description": "Italia" } },
-    "atecoClassification": { "ateco": { "code": "6201", "description": "Production of software not related to editing" }, "secondaryAteco": "6202" },
-    "ecofin": { "balanceSheetDate": "2021-12-31T00:00:00", "turnoverYear": 2021, "turnover": 4432761, "shareCapital": 50000, "netWorth": 563473, "enterpriseSize": { "code": "SMALL", "description": "Small enterprise" } },
-    "employees": { "employeeRange": { "code": "ER4", "description": "11 - 20" }, "employee": 15, "employeeTrend": 7.14 },
-    "employeesStatistic": { "permanentContract": 100, "partialTimeContract": 20, "fullTimeContract": 80, "whiteCollar": 100 },
-    "innovativeSmeAndSu": { "isInnovativeStartUp": false, "isInnovativeSme": false },
-    "mail": { "email": "info@example.com" },
-    "contacts": { "telephoneNumber": "0600000000;" },
-    "webAndSocial": { "website": "www.example.com" },
-    "foreignTrade": { "isImporter": false, "isExporter": false },
-    "corporateGroups": { "belongsToGroup": true, "groupName": "ROSSI", "holdingCompanyName": "MARIO ROSSI", "hasForeignSubsidiaries": false, "hasForeignParents": false },
-    "artisanBusinessRegistry": { "belongsToArtisanBusinessRegistry": false },
-    "soaCertification": { "hasSoaCertification": false },
-    "profitability": { "roe": 83.3 },
-    "allOffices": [
-      { "companyDetails": { "cciaa": "RM", "reaCode": "1378273", "officeType": { "code": "SSL", "description": "Administrative headquarter and registered office" } }, "address": { "streetName": "VIALE ESEMPIO, 221", "zipCode": "00143", "town": "ROMA", "province": { "code": "RM", "description": "ROMA" } } },
-      { "companyDetails": { "cciaa": "CT", "reaCode": "353472", "officeType": { "code": "UL", "description": "Local units" } }, "address": { "streetName": "PIAZZA ESEMPIO, 6", "zipCode": "95100", "town": "CATANIA", "province": { "code": "CT", "description": "CATANIA" }, "region": { "code": "19", "description": "SICILIA" } } }
-    ]
+    "gender": {
+     "code": "M",
+     "description": "Man"
+    },
+    "taxCode": "RSSMRA80A01H501U",
+    "birthDate": "1980-01-01T00:00:00",
+    "age": 46,
+    "birthTown": "ROMA (RM)",
+    "isLegalRepresentative": true
+   },
+   {
+    "companyName": "ESEMPIO HOLDING SRL",
+    "roles": [
+     {
+      "role": {
+       "code": "SOU",
+       "description": "Sole owner"
+      },
+      "roleStartDate": "2022-12-05T00:00:00"
+     }
+    ],
+    "taxCode": "01234567897",
+    "isLegalRepresentative": false
+   },
+   {
+    "name": "LUCIA",
+    "surname": "BIANCHI",
+    "roles": [
+     {
+      "role": {
+       "code": "PP",
+       "description": "Special representative/agent"
+      },
+      "roleStartDate": "2013-10-17T00:00:00"
+     }
+    ],
+    "taxCode": "BNCLCU85M41F205X",
+    "birthDate": "1985-08-01T00:00:00",
+    "isLegalRepresentative": false
+   },
+   {
+    "name": "PAOLO",
+    "surname": "VERDI",
+    "roles": [
+     {
+      "role": {
+       "code": "XYZ",
+       "description": "Chairman of the board"
+      },
+      "roleStartDate": "2021-01-01T00:00:00"
+     }
+    ],
+    "isLegalRepresentative": false
+   }
+  ],
+  "shareholders": [
+   {
+    "shareholdersInformation": [
+     {
+      "taxCode": "01234567897",
+      "companyName": "ESEMPIO HOLDING SRL",
+      "sinceDate": "2022-11-23T00:00:00",
+      "streetName": "VIA ESEMPIO 1"
+     }
+    ],
+    "percentShare": 100
+   }
+  ],
+  "companyDetails": {
+   "vatCode": "12345678903",
+   "taxCode": "12345678903",
+   "lastUpdateDate": "2023-03-08T11:25:08.0331456Z",
+   "cciaa": "RM",
+   "reaCode": "1378273",
+   "companyName": "ESEMPIO SPA",
+   "officeType": {
+    "code": "SSL",
+    "description": "Administrative headquarter and registered office"
+   }
   },
-  "success": true,
-  "message": "",
-  "error": null
+  "legalForm": {
+   "legalForm": {
+    "code": "SC",
+    "description": "Joint stock business"
+   },
+   "detailedLegalForm": {
+    "code": "SR",
+    "description": "Limited liability company/ limited company"
+   }
+  },
+  "companyStatus": {
+   "activityStatus": {
+    "code": "A",
+    "description": "Enable"
+   }
+  },
+  "companyDates": {
+   "registrationDate": "2013-07-19T00:00:00",
+   "startDate": "2013-10-20T00:00:00",
+   "incorporationDate": "2013-07-11T00:00:00"
+  },
+  "address": {
+   "streetName": "VIALE ESEMPIO, 221",
+   "zipCode": "00143",
+   "town": "ROMA",
+   "province": {
+    "code": "RM",
+    "description": "ROMA"
+   },
+   "region": {
+    "code": "12",
+    "description": "LAZIO"
+   },
+   "country": {
+    "code": "IT",
+    "description": "Italia"
+   }
+  },
+  "atecoClassification": {
+   "ateco": {
+    "code": "6201",
+    "description": "Production of software not related to editing"
+   },
+   "secondaryAteco": "6202"
+  },
+  "ecofin": {
+   "balanceSheetDate": "2021-12-31T00:00:00",
+   "turnoverYear": 2021,
+   "turnover": 4432761,
+   "shareCapital": 50000,
+   "netWorth": 563473,
+   "enterpriseSize": {
+    "code": "SMALL",
+    "description": "Small enterprise"
+   }
+  },
+  "employees": {
+   "employeeRange": {
+    "code": "ER4",
+    "description": "11 - 20"
+   },
+   "employee": 15,
+   "employeeTrend": 7.14
+  },
+  "employeesStatistic": {
+   "permanentContract": 100,
+   "partialTimeContract": 20,
+   "fullTimeContract": 80,
+   "whiteCollar": 100
+  },
+  "innovativeSmeAndSu": {
+   "isInnovativeStartUp": false,
+   "isInnovativeSme": false
+  },
+  "mail": {
+   "email": "info@example.com"
+  },
+  "contacts": {
+   "telephoneNumber": "0600000000;"
+  },
+  "webAndSocial": {
+   "website": "www.example.com"
+  },
+  "foreignTrade": {
+   "isImporter": false,
+   "isExporter": false
+  },
+  "corporateGroups": {
+   "belongsToGroup": true,
+   "groupName": "ROSSI",
+   "holdingCompanyName": "MARIO ROSSI",
+   "hasForeignSubsidiaries": false,
+   "hasForeignParents": false
+  },
+  "artisanBusinessRegistry": {
+   "belongsToArtisanBusinessRegistry": false
+  },
+  "soaCertification": {
+   "hasSoaCertification": false
+  },
+  "profitability": {
+   "roe": 83.3
+  },
+  "allOffices": [
+   {
+    "companyDetails": {
+     "cciaa": "RM",
+     "reaCode": "1378273",
+     "officeType": {
+      "code": "SSL",
+      "description": "Administrative headquarter and registered office"
+     }
+    },
+    "address": {
+     "streetName": "VIALE ESEMPIO, 221",
+     "zipCode": "00143",
+     "town": "ROMA",
+     "province": {
+      "code": "RM",
+      "description": "ROMA"
+     }
+    }
+   },
+   {
+    "companyDetails": {
+     "cciaa": "CT",
+     "reaCode": "353472",
+     "officeType": {
+      "code": "UL",
+      "description": "Local units"
+     }
+    },
+    "address": {
+     "streetName": "PIAZZA ESEMPIO, 6",
+     "zipCode": "95100",
+     "town": "CATANIA",
+     "province": {
+      "code": "CT",
+      "description": "CATANIA"
+     },
+     "region": {
+      "code": "19",
+      "description": "SICILIA"
+     }
+    }
+   }
+  ],
+  "productionCosts": [
+   {
+    "code": "IIC134",
+    "value": 401153
+   },
+   {
+    "code": "IIC188",
+    "value": 32142
+   },
+   {
+    "code": "IIC140",
+    "value": 19514
+   },
+   {
+    "code": "IIC141",
+    "value": 12628
+   },
+   {
+    "code": "IIC142",
+    "value": 0
+   },
+   {
+    "code": "IIC143",
+    "value": 0
+   },
+   {
+    "code": "IIC133",
+    "value": 68393
+   },
+   {
+    "code": "IIC138",
+    "value": 6689
+   },
+   {
+    "code": "IIC148",
+    "value": 33313
+   },
+   {
+    "code": "IIC147",
+    "value": 0
+   },
+   {
+    "code": "IIC137",
+    "value": 0
+   },
+   {
+    "code": "IIC131",
+    "value": 9949
+   },
+   {
+    "code": "IIC146",
+    "value": 0
+   },
+   {
+    "code": "IIC132",
+    "value": 3061076
+   },
+   {
+    "code": "IIC136",
+    "value": 24181
+   },
+   {
+    "code": "IIC187",
+    "value": 30870
+   },
+   {
+    "code": "IIC135",
+    "value": 116838
+   },
+   {
+    "code": "IIC144",
+    "value": 32142
+   },
+   {
+    "code": "IIC139",
+    "value": 548861
+   },
+   {
+    "code": "IIC145",
+    "value": 0
+   }
+  ],
+  "revenuesFinancialCharges": [
+   {
+    "code": "IIC226",
+    "value": 0
+   },
+   {
+    "code": "IPL231",
+    "value": 0
+   },
+   {
+    "code": "IIC236",
+    "value": 0
+   },
+   {
+    "code": "IIC227",
+    "value": 0
+   },
+   {
+    "code": "IPL232",
+    "value": 0
+   },
+   {
+    "code": "IIC237",
+    "value": 0
+   },
+   {
+    "code": "IIC225",
+    "value": 0
+   },
+   {
+    "code": "IIC230",
+    "value": 0
+   },
+   {
+    "code": "IIC235",
+    "value": 0
+   },
+   {
+    "code": "IIC228",
+    "value": 0
+   },
+   {
+    "code": "IIC233",
+    "value": 0
+   },
+   {
+    "code": "IIC238",
+    "value": 0
+   },
+   {
+    "code": "IIC229",
+    "value": 0
+   },
+   {
+    "code": "IIC234",
+    "value": 0
+   },
+   {
+    "code": "IIC239",
+    "value": 0
+   },
+   {
+    "code": "IIC156",
+    "value": 0
+   },
+   {
+    "code": "IIC190",
+    "value": -3950
+   },
+   {
+    "code": "IIC152",
+    "value": 0
+   },
+   {
+    "code": "IIC155",
+    "value": 0
+   },
+   {
+    "code": "IIC154",
+    "value": 0
+   },
+   {
+    "code": "IIC150",
+    "value": 0
+   },
+   {
+    "code": "IIC189",
+    "value": 0
+   },
+   {
+    "code": "IIC241",
+    "value": 0
+   },
+   {
+    "code": "IIC243",
+    "value": 0
+   },
+   {
+    "code": "IIC244",
+    "value": 1445
+   },
+   {
+    "code": "IIC242",
+    "value": 0
+   },
+   {
+    "code": "IIC240",
+    "value": 0
+   },
+   {
+    "code": "IIC159",
+    "value": 1445
+   },
+   {
+    "code": "IIC158",
+    "value": 0
+   }
+  ],
+  "annualResult": [
+   {
+    "code": "IIC191",
+    "value": 204454
+   },
+   {
+    "code": "IIC192",
+    "value": 0
+   },
+   {
+    "code": "IIC250",
+    "value": 0
+   },
+   {
+    "code": "IIC179",
+    "value": 469366
+   },
+   {
+    "code": "IIC177",
+    "value": 677319
+   },
+   {
+    "code": "IIC347",
+    "value": 3499
+   },
+   {
+    "code": "IIC178",
+    "value": 207953
+   }
+  ],
+  "incomeStatementAggregateValues": [
+   {
+    "code": "IIC224",
+    "value": 682714
+   },
+   {
+    "code": "IIC149",
+    "value": 3753734
+   },
+   {
+    "code": "IIC130",
+    "value": 4436448
+   },
+   {
+    "code": "IIC161",
+    "value": -5395
+   },
+   {
+    "code": "IIC170",
+    "value": 0
+   }
+  ],
+  "productionValue": [
+   {
+    "code": "IIC127",
+    "value": 0
+   },
+   {
+    "code": "IIC129",
+    "value": 0
+   },
+   {
+    "code": "IIC223",
+    "value": 3687
+   },
+   {
+    "code": "IIC125",
+    "value": 0
+   },
+   {
+    "code": "IIC124",
+    "value": 4432761
+   },
+   {
+    "code": "IIC128",
+    "value": 3687
+   },
+   {
+    "code": "IIC186",
+    "value": 0
+   },
+   {
+    "code": "IIC126",
+    "value": 0
+   }
+  ],
+  "assetsAggregateValues": [
+   {
+    "code": "IIC072",
+    "value": 77415
+   },
+   {
+    "code": "IIC001",
+    "value": 0
+   },
+   {
+    "code": "IIC071",
+    "value": 1140691
+   },
+   {
+    "code": "IIC074",
+    "value": 1511183
+   },
+   {
+    "code": "IIC039",
+    "value": 293077
+   }
+  ],
+  "intangibleFixedAssets": [
+   {
+    "code": "IIC011",
+    "value": 62234
+   }
+  ],
+  "tangibleFixedAssets": [
+   {
+    "code": "IIC018",
+    "value": 230843
+   }
+  ],
+  "cashEquivalents": [
+   {
+    "code": "IIC070",
+    "value": 1020479
+   }
+  ],
+  "credits": [
+   {
+    "code": "IIC057",
+    "value": 2865
+   },
+   {
+    "code": "IIC052",
+    "value": 0
+   },
+   {
+    "code": "IIC053",
+    "value": 0
+   },
+   {
+    "code": "IIC046",
+    "value": 91525
+   },
+   {
+    "code": "IIC047",
+    "value": 0
+   },
+   {
+    "code": "IIC054",
+    "value": 6363
+   },
+   {
+    "code": "IIC055",
+    "value": 0
+   },
+   {
+    "code": "IIC050",
+    "value": 0
+   },
+   {
+    "code": "IIC051",
+    "value": 0
+   },
+   {
+    "code": "IIC048",
+    "value": 0
+   },
+   {
+    "code": "IIC049",
+    "value": 0
+   },
+   {
+    "code": "IIC198",
+    "value": 0
+   },
+   {
+    "code": "IIC199",
+    "value": 0
+   },
+   {
+    "code": "IIC056",
+    "value": 113619
+   },
+   {
+    "code": "IIC180",
+    "value": 15731
+   },
+   {
+    "code": "IIC181",
+    "value": 2865
+   },
+   {
+    "code": "IIC324",
+    "value": 0
+   },
+   {
+    "code": "IIC321",
+    "value": 91525
+   },
+   {
+    "code": "IIC058",
+    "value": 120212
+   },
+   {
+    "code": "IIC325",
+    "value": 0
+   },
+   {
+    "code": "IIC326",
+    "value": 18596
+   },
+   {
+    "code": "IIC328",
+    "value": 6363
+   },
+   {
+    "code": "IIC323",
+    "value": 0
+   },
+   {
+    "code": "IIC322",
+    "value": 0
+   },
+   {
+    "code": "IIC327",
+    "value": 3728
+   }
+  ],
+  "financialFixedAssets": [
+   {
+    "code": "IIC038",
+    "value": 0
+   },
+   {
+    "code": "IIC023",
+    "value": 0
+   },
+   {
+    "code": "IIC034",
+    "value": 0
+   }
+  ],
+  "financialAssets": [
+   {
+    "code": "IIC066",
+    "value": 0
+   }
+  ],
+  "inventory": [
+   {
+    "code": "IIC045",
+    "value": 0
+   }
+  ],
+  "debts": [
+   {
+    "code": "IIC099",
+    "value": 0
+   },
+   {
+    "code": "IIC098",
+    "value": 5426
+   },
+   {
+    "code": "IIC091",
+    "value": 0
+   },
+   {
+    "code": "IIC090",
+    "value": 0
+   },
+   {
+    "code": "IIC092",
+    "value": 0
+   },
+   {
+    "code": "IIC093",
+    "value": 0
+   },
+   {
+    "code": "IIC103",
+    "value": 0
+   },
+   {
+    "code": "IIC102",
+    "value": 0
+   },
+   {
+    "code": "IIC117",
+    "value": 52106
+   },
+   {
+    "code": "IIC097",
+    "value": 38777
+   },
+   {
+    "code": "IIC107",
+    "value": 0
+   },
+   {
+    "code": "IIC112",
+    "value": 19752
+   },
+   {
+    "code": "IIC113",
+    "value": 0
+   },
+   {
+    "code": "IIC109",
+    "value": 0
+   },
+   {
+    "code": "IIC105",
+    "value": 0
+   },
+   {
+    "code": "IIC220",
+    "value": 0
+   },
+   {
+    "code": "IIC221",
+    "value": 0
+   },
+   {
+    "code": "IIC106",
+    "value": 0
+   },
+   {
+    "code": "IIC094",
+    "value": 2884
+   },
+   {
+    "code": "IIC095",
+    "value": 0
+   },
+   {
+    "code": "IIC096",
+    "value": 0
+   },
+   {
+    "code": "IIC108",
+    "value": 0
+   },
+   {
+    "code": "IIC185",
+    "value": 0
+   },
+   {
+    "code": "IIC184",
+    "value": 0
+   },
+   {
+    "code": "IIC104",
+    "value": 0
+   },
+   {
+    "code": "IIC101",
+    "value": 0
+   },
+   {
+    "code": "IIC100",
+    "value": 554848
+   },
+   {
+    "code": "IIC114",
+    "value": 26268
+   },
+   {
+    "code": "IIC115",
+    "value": 0
+   },
+   {
+    "code": "IIC116",
+    "value": 781131
+   },
+   {
+    "code": "IIC110",
+    "value": 171953
+   },
+   {
+    "code": "IIC111",
+    "value": 13329
+   },
+   {
+    "code": "IIC334",
+    "value": 5426
+   },
+   {
+    "code": "IIC329",
+    "value": 0
+   },
+   {
+    "code": "IIC333",
+    "value": 38777
+   },
+   {
+    "code": "IIC338",
+    "value": 0
+   },
+   {
+    "code": "IIC337",
+    "value": 0
+   },
+   {
+    "code": "IIC330",
+    "value": 0
+   },
+   {
+    "code": "IIC336",
+    "value": 0
+   },
+   {
+    "code": "IIC342",
+    "value": 19752
+   },
+   {
+    "code": "IIC340",
+    "value": 0
+   },
+   {
+    "code": "IIC339",
+    "value": 0
+   },
+   {
+    "code": "IIC331",
+    "value": 0
+   },
+   {
+    "code": "IIC332",
+    "value": 2884
+   },
+   {
+    "code": "IIC343",
+    "value": 26268
+   },
+   {
+    "code": "IIC341",
+    "value": 185282
+   },
+   {
+    "code": "IIC335",
+    "value": 554848
+   }
+  ],
+  "liabilitiesAggregateValues": [
+   {
+    "code": "IIC119",
+    "value": 45616
+   },
+   {
+    "code": "IIC089",
+    "value": 68857
+   },
+   {
+    "code": "IIC118",
+    "value": 833237
+   },
+   {
+    "code": "IIC121",
+    "value": 1511183
+   },
+   {
+    "code": "IIC084",
+    "value": 563473
+   },
+   {
+    "code": "IIC088",
+    "value": 0
+   }
+  ],
+  "netWorth": [
+   {
+    "code": "IIC211",
+    "value": 0
+   },
+   {
+    "code": "IIC207",
+    "value": 0
+   },
+   {
+    "code": "IIC209",
+    "value": 0
+   },
+   {
+    "code": "IIC210",
+    "value": 0
+   },
+   {
+    "code": "IIC208",
+    "value": 0
+   },
+   {
+    "code": "IIC203",
+    "value": 7069
+   },
+   {
+    "code": "IIC206",
+    "value": 0
+   },
+   {
+    "code": "IIC078",
+    "value": 10000
+   },
+   {
+    "code": "IIC212",
+    "value": 0
+   },
+   {
+    "code": "IIC216",
+    "value": 0
+   },
+   {
+    "code": "IIC214",
+    "value": 1
+   },
+   {
+    "code": "IIC218",
+    "value": 0
+   },
+   {
+    "code": "IIC081",
+    "value": 7069
+   },
+   {
+    "code": "IIC082",
+    "value": 0
+   },
+   {
+    "code": "IIC083",
+    "value": 469366
+   },
+   {
+    "code": "IIC345",
+    "value": 0
+   },
+   {
+    "code": "IIC204",
+    "value": 0
+   },
+   {
+    "code": "IIC213",
+    "value": 0
+   },
+   {
+    "code": "IIC215",
+    "value": 0
+   },
+   {
+    "code": "IIC077",
+    "value": 27038
+   },
+   {
+    "code": "IIC075",
+    "value": 50000
+   },
+   {
+    "code": "IIC076",
+    "value": 0
+   },
+   {
+    "code": "IIC205",
+    "value": 0
+   },
+   {
+    "code": "IIC080",
+    "value": 0
+   }
+  ],
+  "riskProvisions": [
+   {
+    "code": "IIC087",
+    "value": 0
+   },
+   {
+    "code": "IIC219",
+    "value": 0
+   },
+   {
+    "code": "IIC085",
+    "value": 0
+   },
+   {
+    "code": "IIC086",
+    "value": 0
+   }
+  ],
+  "adjustments": [
+   {
+    "code": "IIC165",
+    "value": 0
+   },
+   {
+    "code": "IIC169",
+    "value": 0
+   },
+   {
+    "code": "IICC351",
+    "value": 0
+   }
+  ]
+ },
+ "success": true,
+ "message": "",
+ "error": null
 }

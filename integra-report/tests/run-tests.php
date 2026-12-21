@@ -413,10 +413,29 @@ check('soci, cariche, procure, dipendenti, gruppo e sedi diventano informazioni'
 check('cariche: codice noto tradotto, codice ignoto con la descrizione originale', str_contains($byField['amministratori']['value'], 'MARIO ROSSI — amministratore unico (codice AUN)') && str_contains($byField['amministratori']['value'], 'carica «Chairman of the board» (codice XYZ)'));
 check('dipendenti: precisato che non sono ULA', str_contains($byField['addetti']['value'], '15 dipendenti') && str_contains($byField['addetti']['value'], 'ULA'));
 check('il documento non contiene dati personali né recapiti', !str_contains($txt, 'RSSMRA') && !str_contains($txt, '1980') && !str_contains($txt, 'example.com'));
-check('voci IIC e indici della banca dati non usati', !str_contains($txt, 'IIC124') && !str_contains($txt, '83,3') && str_contains($txt, 'non sono utilizzati dal report'));
+check('voci di bilancio con il codice della legenda; indici della banca dati non usati', str_contains($txt, "A.1) Ricavi delle vendite e delle prestazioni [IIC124]: 4.432.761 euro") && !str_contains($txt, '83,3') && str_contains($txt, 'non sono utilizzati dal report'));
 $cc = [];
 foreach ($b['candidates'] as $c) { $cc[$c['code'] . '@' . $c['period']] = $c; }
-check('dati di controllo: solo fatturato (A.1) e patrimonio netto, esercizio 2021', array_keys($cc) === ['CE_A1@2021', 'SP_PN@2021'] && $cc['CE_A1@2021']['value'] == 4432761 && $cc['SP_PN@2021']['value'] == 563473 && $cc['SP_PN@2021']['slot'] === 'A7');
+check('bilancio della banca dati: voci di SP e CE dell\'esercizio 2021, con fonte A7', count($cc) === 85 && $cc['CE_A1@2021']['value'] == 4432761 && $cc['SP_PN@2021']['value'] == 563473 && $cc['CE_C17BIS@2021']['value'] == -3950 && $cc['SP_D5_OLTRE@2021']['value'] == 38777 && $cc['SP_PN@2021']['slot'] === 'A7');
+check('righe aggregate entro/oltre della banca dati non usate (il motore usa le righe delle singole voci)', !isset($cc['SP_CII_OLTRE@2021'], $cc['SP_D_OLTRE@2021'], $cc['SP_D_ENTRO@2021']) && isset($cc['SP_CII_OLTRE_5BIS@2021'], $cc['SP_D12_OLTRE@2021']));
+check('quadrature sulle voci della banca dati: 10 su 10', $b['checks_ok'] && $b['checks']['passed'] === 10 && $b['checks']['total'] === 10);
+$sq = IR_Store::default_state();
+$sq['profile']['settore'] = 'ict';
+$sq['extraction']['candidates'] = $b['candidates'];
+foreach (array_keys(IR_Dataset::resolve($sq)) as $k) { $sq['overrides'][$k] = ['type' => 'confirm', 'by' => 'T', 'at' => 1]; }
+$cq = (new IR_Calculator($sq, IR_Dataset::resolve($sq)))->run();
+check('motore del plugin sui soli dati della banca dati: tutte le quadrature superate', count($cq['checks']) >= 8 && !array_filter($cq['checks'], fn($c) => $c['ok'] !== true));
+check('EBITDA calcolato dal plugin = EBITDA dichiarato dalla banca dati (714.856)', near($cq['nodes']['EBITDA@2021']['value'] ?? null, 714856));
+$bad = $oa;
+foreach ($bad['liabilitiesAggregateValues'] as &$x) { if ($x['code'] === 'IIC089') { $x['value'] += 1000; } }
+unset($x);
+$bb = IR_Openapi::build($bad, $at, 'IT-full', '12345678903', 'fbad');
+check('voce alterata: quadrature non superate, avviso e niente conferma in blocco', !$bb['checks_ok'] && str_contains(implode(' ', $bb['warnings']), 'non quadrano'));
+$few = array_diff_key($oa, array_flip(['productionCosts', 'revenuesFinancialCharges', 'annualResult', 'incomeStatementAggregateValues', 'productionValue', 'assetsAggregateValues', 'intangibleFixedAssets', 'tangibleFixedAssets', 'cashEquivalents', 'credits', 'financialFixedAssets', 'financialAssets', 'inventory', 'debts', 'liabilitiesAggregateValues', 'netWorth', 'riskProvisions', 'adjustments']));
+$bf = IR_Openapi::build($few, $at, 'IT-advanced', '12345678903', 'ffew');
+check('senza voci di bilancio (es. Company Advanced): solo fatturato e patrimonio netto', array_column($bf['candidates'], 'code') === ['CE_A1', 'SP_PN'] && !$bf['checks_ok']);
+$lf = static function (string $code) use ($oa, $at) { $o = $oa; $o['legalForm']['detailedLegalForm']['code'] = $code; $x = IR_Openapi::build($o, $at, 'IT-full', '1', 'f'); return [$x['profile']['forma_giuridica']['value'] ?? '', array_values(array_filter($x['info'], fn($i) => $i['field'] === 'forma_giuridica'))[0]['value'] ?? '']; };
+check('forme giuridiche dalla legenda: S.r.l. con unico socio, consorzio, fondazione (Altro)', $lf('SU') === ['S.r.l.', 'Società a responsabilità limitata con unico socio'] && $lf('CO')[0] === 'Consorzio' && $lf('FO') === ['Altro', 'Fondazione']);
 $w = implode(' | ', $b['warnings']);
 check('avvisi: dati non aggiornati da oltre un anno e bilancio datato', str_contains($w, 'oltre un anno fa') && str_contains($w, "all'esercizio 2021") && str_contains($w, "aggiornamento all'08/03/2023"));
 check('avviso: denominazione «SPA» incoerente con la forma S.r.l.', str_contains($w, 'non è coerente con la forma giuridica'));

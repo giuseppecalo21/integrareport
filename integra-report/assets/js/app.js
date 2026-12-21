@@ -475,6 +475,24 @@
     </form>`;
   }
 
+  // Dati di bilancio arrivati solo dalla banca dati: si confermano voce per voce o, se le quadrature
+  // della banca dati sono superate, in blocco (con nome, data e nota per ciascuna voce).
+  function dbBanner(ds) {
+    if (!ds) return '';
+    const todo = ds.entries.filter((e) => e.db_only && e.status === 'to_verify');
+    if (!todo.length) return '';
+    const f = S.rep.files.find((x) => x.slot === 'A7');
+    const doc = f && ds.docs[f.id];
+    const ck = doc && doc.checks;
+    const years = [...new Set(todo.map((e) => e.period))].join(', ');
+    const ckTxt = ck && ck.total ? `Quadrature della banca dati: ${ck.passed} superate su ${ck.total}${ck.failed && ck.failed.length ? ` (non superate: ${esc(ck.failed.join('; '))})` : ''}.` : 'Quadrature della banca dati non eseguibili.';
+    return `<div class="ir-alert ${doc && doc.checks_ok ? 'ir-alert-info' : 'ir-alert-warn'} ir-dbbanner">${I('alert')}<div>
+      <b>${plural(todo.length, 'dato di bilancio arriva', 'dati di bilancio arrivano')} solo dalla banca dati</b> (esercizio ${esc(years)}) e ${todo.length === 1 ? 'è' : 'sono'} da verificare. ${ckTxt}
+      Se carichi il bilancio di quell'esercizio i valori si confrontano da soli e, in caso di differenza, prevale il bilancio.
+      ${doc && doc.checks_ok ? `<div class="ir-lookup-again"><button class="ir-btn ir-btn-ghost ir-btn-sm" data-a="db-confirm" ${S.busy ? 'disabled' : ''}>${I('check')} Conferma in blocco i ${todo.length} dati</button></div>` : ''}
+    </div></div>`;
+  }
+
   function step1() {
     const p = S.rep.profile;
     const opt = (arr, val) => arr.map((o) => `<option ${o === val ? 'selected' : ''}>${esc(o)}</option>`).join('');
@@ -709,6 +727,7 @@
         ${stepHead(4, 'Dati e indicatori', 'L\'AI legge ogni documento ed estrae i singoli valori con pagina e citazione. Non fa calcoli: somme, indici e verifiche li esegue il plugin con formule fisse. Tu controlli, risolvi i dubbi e approvi.')}
         <div class="ir-substep"><span>4a</span><h3>Estrazione dai documenti</h3></div>
         <div class="ir-xfiles">${fileCards}</div>
+        ${dbBanner(ds)}
         <div class="ir-actions"><span class="ir-muted">${pending ? plural(pending, 'documento da elaborare', 'documenti da elaborare') : 'Tutti i documenti sono stati elaborati.'}</span><button class="ir-btn ir-btn-primary" data-a="extract" ${pending && !jobActive() ? '' : 'disabled'}>${I('spark')} Estrai i dati da ${plural(pending, 'documento', 'documenti')}</button></div>
       </div>
       ${ds ? compareRoom(ds, sum) : ''}
@@ -1446,6 +1465,11 @@
         await save({ step });
         window.scrollTo(0, 0);
       }); break;
+      case 'db-confirm':
+        if (confirm('Confermi i dati di bilancio della banca dati senza confrontarli con il bilancio depositato? Ogni voce resterà segnata come confermata da te, con la nota, e potrai annullare la conferma voce per voce.')) {
+          guard(async () => { const r = await api(`/reports/${S.rep.id}/openapi-confirm`, { method: 'POST' }); const n = r.confirmed; delete r.confirmed; S.rep = r; await loadDataset(); flash(`${plural(n, 'dato confermato', 'dati confermati')}: ora puoi calcolare gli indicatori.`, 'ok'); });
+        }
+        break;
       case 'lookup-check':
         guard(async () => { const r = await api(`/reports/${S.rep.id}/openapi`, { method: 'POST', json: { request_id: S.lookup.id } }); S.lookup = { ...r.openapi, report: r.id }; delete r.openapi; S.rep = r; });
         break;

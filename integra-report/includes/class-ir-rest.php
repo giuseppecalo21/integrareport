@@ -45,6 +45,7 @@ final class IR_Rest
         $r("/reports/$id/files/(?P<fid>[a-z0-9]+)", 'GET', [self::class, 'serve_file']);
         $r("/reports/$id/extract", 'POST', [self::class, 'extract']);
         $r("/reports/$id/openapi", 'POST', [self::class, 'openapi']);
+        $r("/reports/$id/openapi-confirm", 'POST', [self::class, 'openapi_confirm']);
         $r("/reports/$id/write", 'POST', [self::class, 'write']);
         $r("/reports/$id/run-inline", 'POST', [self::class, 'run_inline']);
         $r("/reports/$id/cancel", 'POST', [self::class, 'cancel']);
@@ -293,6 +294,15 @@ final class IR_Rest
         $res = IR_Openapi::lookup($id, $code, !empty($b['refresh']), sanitize_text_field((string) ($b['request_id'] ?? '')));
         $out = self::payload($id);
         $out['openapi'] = $res;
+        return $out;
+    }
+
+    public static function openapi_confirm(WP_REST_Request $req): array
+    {
+        $id = self::id($req);
+        $n = IR_Openapi::confirm_all($id, self::user());
+        $out = self::payload($id);
+        $out['confirmed'] = $n;
         return $out;
     }
 

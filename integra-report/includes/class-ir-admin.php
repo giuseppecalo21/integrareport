@@ -203,7 +203,7 @@ final class IR_Admin
                     <tr><th scope="row"><label for="ir_max_mb">Dimensione massima file (MB)</label></th><td><input type="number" min="1" max="30" id="ir_max_mb" name="ir_max_mb" value="<?php echo esc_attr((string) get_option('ir_max_mb', 20)); ?>"> <p class="description">Il limite dell'API è di 32 MB per richiesta: non superare 20 MB per i PDF. Verifica anche <code>upload_max_filesize</code> di PHP.</p></td></tr>
                 </table>
                 <h2>Banca dati delle imprese (Openapi)</h2>
-                <p>Facoltativa. Con la partita IVA il plugin compila l'anagrafica del passo 1 e aggiunge al report la scheda A7 (sedi, soci, cariche, dipendenti, gruppo), senza usare l'AI. I documenti ufficiali prevalgono sempre: fatturato e patrimonio netto della banca dati servono solo come controllo del bilancio.</p>
+                <p>Facoltativa. Con la partita IVA il plugin compila l'anagrafica del passo 1 e aggiunge al report la scheda A7 (sedi, soci, cariche, dipendenti, gruppo), senza usare l'AI. I documenti ufficiali prevalgono sempre: le voci di bilancio dell'ultimo esercizio, lette con la legenda Openapi, servono come seconda fonte e, senza bilancio, restano da verificare (si confermano in blocco solo se le quadrature tornano).</p>
                 <?php $oaConst = defined('INTEGRA_REPORT_OPENAPI_KEY') && INTEGRA_REPORT_OPENAPI_KEY; $oaKey = (string) get_option('ir_openapi_key', ''); ?>
                 <table class="form-table" role="presentation">
                     <tr><th scope="row"><label for="ir_openapi_key">Token</label></th><td>
