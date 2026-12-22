@@ -79,6 +79,9 @@ final class IR_Docx
             . '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture">'
             . '<w:body>' . $body . '</w:body></w:document>';
 
+        if (!function_exists('wp_tempnam')) {
+            require_once ABSPATH . 'wp-admin/includes/file.php'; // nelle richieste REST WordPress non la carica da solo
+        }
         $tmp = wp_tempnam('ir-report.docx');
         $zip = new ZipArchive();
         $zip->open($tmp, ZipArchive::OVERWRITE | ZipArchive::CREATE);
@@ -316,22 +319,6 @@ final class IR_Docx
             . '</pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing>';
     }
 
-    /** Logo dello studio come file locale (Libreria media), con le sue dimensioni; null se non disponibile. */
-    private function logo(): ?array
-    {
-        $url = IR_Document::logo_url();
-        if ($url === '' || !function_exists('attachment_url_to_postid') || !function_exists('get_attached_file')) {
-            return null;
-        }
-        $aid = (int) attachment_url_to_postid($url);
-        $path = $aid ? (string) get_attached_file($aid) : '';
-        $info = $path !== '' && is_file($path) ? @getimagesize($path) : false;
-        if (!$info || !in_array($info[2], [IMAGETYPE_PNG, IMAGETYPE_JPEG], true)) {
-            return null;
-        }
-        return ['path' => $path, 'w' => (int) $info[0], 'h' => (int) $info[1], 'ext' => $info[2] === IMAGETYPE_PNG ? 'png' : 'jpg'];
-    }
-
     private int $numCounter = 1;
     private array $olNums = [];
 
@@ -432,13 +419,13 @@ final class IR_Docx
     {
         $none = '<w:tcBorders><w:top w:val="nil"/><w:left w:val="nil"/><w:bottom w:val="nil"/><w:right w:val="nil"/></w:tcBorders>';
         $r = '';
-        $logo = $this->logo();
+        $logo = IR_Document::logo_file();
         if ($logo) {
             $n = count($this->images) + 1;
             $rid = 'rIdImg' . $n;
             $this->images[$rid] = [$logo['path'], "logo.{$logo['ext']}"];
-            $cy = 500000; // circa 1,4 cm di altezza
-            $cx = (int) min(2300000, round($cy * $logo['w'] / max(1, $logo['h'])));
+            $cy = 540000; // 1,5 cm di altezza
+            $cx = (int) min(2700000, round($cy * $logo['w'] / max(1, $logo['h'])));
             $cy = (int) round($cx * $logo['h'] / max(1, $logo['w']));
             $r .= '<w:p><w:pPr><w:spacing w:before="0" w:after="1500"/></w:pPr><w:r>' . $this->drawing($rid, $n, $cx, $cy, self::x($m['studio'])) . '</w:r></w:p>';
         } else {

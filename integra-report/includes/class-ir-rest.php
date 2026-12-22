@@ -56,6 +56,7 @@ final class IR_Rest
         $r("/reports/$id/approve", 'POST', [self::class, 'approve']);
         $r("/reports/$id/document", 'GET', [self::class, 'document']);
         $r("/reports/$id/docx", 'GET', [self::class, 'docx']);
+        $r("/reports/$id/pdf", 'GET', [self::class, 'pdf']);
         $r("/reports/$id/charts", 'POST', [self::class, 'charts']);
         $r('/run', 'POST', [self::class, 'run'], true);
     }
@@ -568,6 +569,26 @@ final class IR_Rest
             $saved++;
         }
         return ['saved' => $saved];
+    }
+
+    /** Report per il cliente in PDF, impaginato sul server. */
+    public static function pdf(WP_REST_Request $req)
+    {
+        $id = self::id($req);
+        $state = IR_Store::load($id);
+        if (empty($state['report']['sections'])) {
+            throw new RuntimeException('Report non ancora generato.');
+        }
+        @set_time_limit(180);
+        wp_raise_memory_limit('admin');
+        $p = new IR_Pdf($state);
+        $data = $p->render();
+        nocache_headers();
+        header('Content-Type: application/pdf');
+        header('Content-Disposition: attachment; filename="' . $p->filename() . '"');
+        header('Content-Length: ' . strlen($data));
+        echo $data;
+        exit;
     }
 
     public static function docx(WP_REST_Request $req)

@@ -18,10 +18,12 @@ L'obiettivo principale è l'**affidabilità**: ogni numero del report deve esser
 8. **Tracciabilità cliccabile**: nell'interfaccia ogni numero apre un pannello con formula → valori → dato → documento e pagina (con pulsante "Apri il documento a pagina N").
 9. **Due file distinti all'esportazione.** Il **Report per il cliente** contiene copertina, premessa, capitoli numerati in sequenza, documentazione esaminata (descritta in modo formale), appendice contabile, fonti e disclaimer: nessun nome di file, nome utente, avviso di lavorazione o materiale interno. Il **Fascicolo di audit interno**, a uso esclusivo dello studio, contiene checklist, controlli di quadratura con la possibile causa degli scostamenti, avvisi sul testo e le appendici *A — Tracciabilità dei calcoli*, *B — Registro dei dati estratti*, *C — Citazioni documentali*.
 10. **Contesto globale condiviso.** Prima della stesura una scheda di inquadramento (qualifica dimensionale ex Racc. 2003/361/CE compresa la regola sul controllo pubblico, rapporti di gruppo, specificità del settore) viene generata una volta e passata a tutti i capitoli insieme ai dati dimensionali certi (ricavi, totale attivo, patrimonio netto, addetti). La scheda orienta il testo e non modifica alcun numero; ciò che non è documentato resta "da verificare".
+11. **Grafici senza numeri nuovi.** I grafici disegnano solo indicatori già calcolati e tracciati: se un indicatore non è valutabile, il grafico non compare. Il fascicolo di audit resta senza grafici.
 
 ## L'interfaccia
 
-- **Home**: archivio dei report come schede con anello di avanzamento, creazione rapida dalla testata.
+- **Cruscotto di sintesi**: in testa al report; ogni riquadro è cliccabile e apre la traccia del calcolo.
+- **Home**: archivio dei report come schede con anello di avanzamento, creazione rapida dalla testata e **check-up rapido** dalla sola partita IVA.
 - **Percorso animato**: i cinque passi sono una linea con un omino che si sposta sul passo corrente e un indicatore di completamento complessivo.
 - **La fabbrica del report**: durante estrazione e stesura ogni documento (o capitolo) è una postazione; l'omino si sposta sulla postazione in lavorazione, i pezzi pronti compaiono con la spunta, con percentuale, tempo trascorso e token usati.
 - **Documenti e capitoli**: caselle con trascinamento dei file, contatori dei capitoli sbloccati in tempo reale, capitoli come schede con interruttore e selezione rapida (consigliati / tutti / nessuno).
@@ -33,13 +35,13 @@ L'obiettivo principale è l'**affidabilità**: ogni numero del report deve esser
 2. **Documenti** — matrice dei documenti A1…G5 per area, con caricamento per riga (anche trascinando i file) e note dell'intervista al management. A destra, in tempo reale, i capitoli abilitati e quelli obbligatori per la finalità ancora mancanti.
 3. **Capitoli** — preselezione automatica di obbligatori, consigliati e specifici per la Sicilia (§17, §20).
 4. **Dati e KPI** — estrazione, verifica dei dati (conflitti, dati da verificare, correzioni), parametri, calcolo, controlli di quadratura e cruscotto KPI da approvare.
-5. **Report** — stesura, lettura con tracciabilità, rigenerazione del singolo capitolo, download del **report per il cliente** e del **fascicolo di audit interno** in .docx (design system Integra, apribili in Google Docs) e stampa/PDF della versione per il cliente.
+5. **Report** — stesura, lettura con tracciabilità, rigenerazione del singolo capitolo, download del **report per il cliente** e del **fascicolo di audit interno** in .docx (design system Integra, apribili in Google Docs) e del **report per il cliente in PDF**, impaginato sul server (copertina, indice, cruscotto, grafici, intestazione e numeri di pagina) con Dompdf (`GET /reports/{id}/pdf`); resta disponibile anche la stampa dal browser.
 
 L'estrazione e la stesura girano in background sul server: si può chiudere la pagina e tornare più tardi.
 
 ## Installazione
 
-Requisiti: WordPress 6.2+, **PHP 8.1+** con estensioni `zip`, `curl`, `mbstring`, `simplexml`; `upload_max_filesize` e `post_max_size` di almeno 20 MB.
+Requisiti: WordPress 6.2+, **PHP 8.1+** con estensioni `zip`, `curl`, `mbstring`, `simplexml` e `dom`; `gd` serve solo se il logo dello studio è un PNG trasparente (PDF); `upload_max_filesize` e `post_max_size` di almeno 20 MB.
 
 1. Scarica lo zip del plugin (vedi *Creare lo zip* sotto) e caricalo da **Plugin › Aggiungi nuovo › Carica plugin**, poi attivalo.
 2. Inserisci la chiave API in `wp-config.php` (consigliato rispetto al salvataggio nel database):
@@ -78,6 +80,15 @@ In *Impostazioni* si sceglie un modello generale e, facoltativamente, un modello
 - **Memoria delle estrazioni.** Se lo stesso file viene elaborato di nuovo con le stesse istruzioni e lo stesso modello, anche in un altro report, la risposta già ottenuta viene riusata senza costo. *Rielabora* su un singolo file forza una nuova lettura. Le risposte restano nella cartella protetta dei documenti per 30 giorni (valore modificabile; 0 disattiva la memoria).
 - **Spesa stimata.** L'intestazione di ogni report mostra la spesa API stimata: token registrati per prezzi di listino, comprese le rielaborazioni, con il dettaglio per fase e il risparmio dovuto alla memoria. È una stima: fa fede la console Anthropic.
 
+## Check-up rapido (solo partita IVA)
+
+La strada breve per quando non ci sono ancora documenti, ad esempio per presentarsi a un'azienda con un report già pronto. Richiede il token Openapi.
+
+1. Nella home si scrive la partita IVA e si preme **Prepara il check-up**. Il plugin crea il report, consulta la banca dati (scheda A7 e, se attivo il servizio Risk, storico A8), compila l'anagrafica, imposta la finalità G e seleziona i capitoli possibili. Se la banca dati risponde in ritardo ricontrolla da solo per circa mezzo minuto, senza nuovi addebiti; una partita IVA errata viene respinta prima di qualunque consultazione.
+2. Al passo 4 un riquadro riassume esercizi, quadrature e capitoli. **Conferma i dati e scrivi il report** conferma in blocco le voci (con firma e nota), calcola gli indicatori, approva e avvia la stesura.
+
+Il percorso si ferma prima della stesura se una quadratura non torna o restano dati da verificare. Se la banca dati non ha bilanci, si ferma al passo 2 e chiede di caricarne uno. Per avere più esercizi va attivato «Storico di bilancio e rischi» nelle impostazioni.
+
 ## Banca dati delle imprese (Openapi)
 
 Facoltativa. Al passo 1, con la partita IVA, il plugin interroga la banca dati Openapi (servizio *Company Full* o *Company Advanced*, a scelta nelle impostazioni) e:
@@ -103,12 +114,12 @@ Configurazione: in `wp-config.php` `define('INTEGRA_REPORT_OPENAPI_KEY', '…');
 
 ## Grafici e cruscotto di sintesi
 
-Ogni report si apre con un **cruscotto di sintesi**: i numeri chiave dell'ultimo esercizio con variazione e andamento, ricavi/EBITDA/utile negli esercizi, margini, la "pagella" degli indicatori (giudizio con icona e testo rispetto alla soglia) e la composizione di impieghi e fonti. Nei capitoli i grafici compaiono subito dopo la tabella a cui si riferiscono: struttura patrimoniale anno per anno (§3), dal valore della produzione all'utile e andamento (§4), margini, liquidità e pagella (§5), Z-Score sulle aree di rischio (§7), PFN (§9), capitale circolante (§16), scala del rating (§21).
+Ogni report si apre con un **cruscotto di sintesi**: i numeri chiave dell'ultimo esercizio con variazione e andamento, ricavi/EBITDA/utile negli esercizi, margini, la "pagella" degli indicatori (giudizio con icona e testo rispetto alla soglia) e la composizione di impieghi e fonti. Nei capitoli i grafici compaiono subito dopo la tabella a cui si riferiscono: struttura patrimoniale anno per anno (§3), dal valore della produzione all'utile e andamento (§4), margini, liquidità e pagella (§5), ROE e ROI (§5), flussi del rendiconto (§6), Z-Score sulle aree di rischio (§7), PFN (§9), ciclo di cassa (§10), DSCR (§13), scenari di stress (§14), capitale circolante (§16), scala del rating (§21).
 
 - I grafici usano **solo valori già calcolati dal motore**: nessun numero nuovo; se un indicatore non è valutabile, il grafico non compare.
 - Sono disegnati in SVG dal server (classe `IR_Charts`) con regole fisse: una sola scala per grafico, palette categoriale validata per il daltonismo (al massimo tre serie insieme), colori di stato sempre accompagnati da icona e testo, etichette selettive.
-- Nel **file Word** i grafici sono immagini: al download il browser converte gli stessi SVG in PNG ad alta risoluzione e li invia al server (`POST /reports/{id}/charts`), legate all'impronta del disegno. Nella **stampa / PDF** sono gli stessi SVG.
-- **Copertina**: logo dello studio (Impostazioni › Logo dello studio, un PNG o JPG della Libreria media), tipo di report, nome dell'azienda in grande, tre numeri chiave dell'ultimo esercizio (ricavi con variazione, EBITDA margin, rating interno o utile) e il giudizio sintetico sugli indicatori (adeguati, da tenere d'occhio, critici, con icona e testo); data, studio e firma del consulente a piè di pagina. Stessa copertina a schermo, in stampa/PDF e nel Word.
+- Nel **file Word** i grafici sono immagini: al download il browser converte gli stessi SVG in PNG ad alta risoluzione e li invia al server (`POST /reports/{id}/charts`), legate all'impronta del disegno. Nella **stampa** e nel **PDF generato sul server** (classe `IR_Pdf`, `GET /reports/{id}/pdf`) sono gli stessi SVG, vettoriali.
+- **Copertina**: logo Integra compreso nel plugin (`assets/img/`), sostituibile da Impostazioni › Logo dello studio con un PNG o JPG della Libreria media, tipo di report, nome dell'azienda in grande, tre numeri chiave dell'ultimo esercizio (ricavi con variazione, EBITDA margin, rating interno o utile) e il giudizio sintetico sugli indicatori (adeguati, da tenere d'occhio, critici, con icona e testo); data, studio e firma del consulente a piè di pagina. Stessa copertina a schermo, in stampa, nel PDF e nel Word.
 - Finalità **G — Check-up economico-finanziario da banca dati**: capitoli scelti per i dati delle schede A7/A8, copertina "Check-up Economico-Finanziario", premessa che dichiara fonti, data della consultazione e controlli di quadratura, e un paragrafo sugli approfondimenti possibili con la documentazione interna.
 
 ## Parametri normativi

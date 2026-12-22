@@ -1,6 +1,7 @@
 <?php
 define('ABSPATH', sys_get_temp_dir() . '/');
 define('IR_DIR', dirname(__DIR__) . '/');
+define('IR_URL', 'https://esempio.it/wp-content/plugins/integra-report/');
 define('DAY_IN_SECONDS', 86400);
 $GLOBALS['opts'] = ['ir_studio' => 'Integra Consulting', 'ir_sito' => 'www.integra.example', 'ir_consulente' => 'Dott. Mario Esempio — Dottore Commercialista'];
 function get_option($k, $d = false) { return $GLOBALS['opts'][$k] ?? $d; }

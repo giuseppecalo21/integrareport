@@ -257,13 +257,14 @@
     return `
       <section class="ir-hero">
         <div class="ir-hero-l">
-          <div class="ir-eyebrow">${I('spark')} Integra Report</div>
+          <img class="ir-hero-logo" src="${esc(B.logoLight)}" alt="Integra Business Training">
           <h1>Dai documenti dell'azienda al report di consulenza, <span class="ir-grad">senza fatica</span>.</h1>
           <p>Carichi bilanci, visure e Centrale Rischi: l'AI li legge e annota la fonte di ogni numero, il plugin calcola gli indicatori e scrive il report. Tu controlli e decidi.</p>
           <form data-a="create" class="ir-hero-form">
             <input type="text" name="title" placeholder="Ragione sociale dell'azienda da analizzare" required>
             <button class="ir-btn ir-btn-primary ir-btn-lg" type="submit" ${S.busy ? 'disabled' : ''}>${I('plus')} Crea il report</button>
           </form>
+          ${quickForm()}
           <div class="ir-hero-steps">${STEPS.map((s, i) => `<span><b>${i + 1}</b>${s}</span>`).join('<i></i>')}</div>
         </div>
         <div class="ir-hero-r">${heroScene()}</div>
@@ -277,6 +278,125 @@
       </div>
       <h2 class="ir-section-t">I tuoi report</h2>
       ${S.list.length ? `<div class="ir-rgrid">${cards}</div>` : `<div class="ir-empty">${I('folder')}<p>Nessun report ancora: scrivi la ragione sociale qui sopra e inizia.</p></div>`}`;
+  }
+
+  // ------------------------------------------------------------------ check-up rapido da partita IVA
+
+  // Strada breve per quando non ci sono ancora documenti (es. primo incontro con un'azienda): dalla
+  // partita IVA il plugin prepara anagrafica, storico, finalità G e capitoli. La conferma dei dati
+  // resta del consulente, in un solo passaggio.
+  function quickForm() {
+    const O = B.openapi || {};
+    if (!O.enabled) {
+      return `<p class="ir-quick-off">${I('bulb')} Senza documenti? Collega la banca dati Openapi ${B.settingsUrl ? `nelle <a href="${esc(B.settingsUrl)}">impostazioni</a>` : '(chiedi a un amministratore)'} e prepari un check-up dalla sola partita IVA.</p>`;
+    }
+    const price = O.price + (O.risk ? O.riskPrice : 0);
+    return `<form data-a="quick" class="ir-quick">
+      <label for="ir-quick-code"><b>${I('spark')} Check-up rapido</b> Non hai i documenti? Basta la partita IVA.</label>
+      <div class="ir-hero-form"><input id="ir-quick-code" type="text" name="code" inputmode="numeric" autocomplete="off" placeholder="Partita IVA dell'azienda" required>
+        <button class="ir-btn ir-btn-primary ir-btn-lg" type="submit" ${S.busy ? 'disabled' : ''}>${S.quick ? '<span class="ir-spin"></span>' : I('search')} Prepara il check-up</button></div>
+      <small>${S.quick ? esc(S.quick) : `Consultazione Openapi: circa ${eur(price)} + IVA. ${O.risk ? 'Fino a tre esercizi di bilancio, protesti e pregiudizievoli.' : 'Solo ultimo esercizio: per gli andamenti attiva «Storico di bilancio e rischi» nelle impostazioni.'}`}</small>
+    </form>`;
+  }
+
+  const wait = (ms) => new Promise((ok) => setTimeout(ok, ms));
+
+  /** Consulta un servizio; se la risposta non è pronta ricontrolla per circa mezzo minuto (senza nuovi addebiti). */
+  async function lookupService(id, code, service) {
+    let r = await api(`/reports/${id}/openapi`, { method: 'POST', json: { code, service } });
+    for (let i = 0; i < 8 && r.openapi.status === 'pending'; i++) {
+      S.quick = 'La banca dati sta elaborando la richiesta…';
+      render();
+      await wait(4000);
+      r = await api(`/reports/${id}/openapi`, { method: 'POST', json: { request_id: r.openapi.id, service } });
+    }
+    return { ...r.openapi, report: id };
+  }
+
+  async function quickCheckup(code) {
+    const say = (t) => { S.quick = t; render(); };
+    S.msg = null;
+    try {
+      say('Consulto il Registro delle Imprese…');
+      const { id } = await api('/reports', { method: 'POST', json: { title: code } });
+      let company;
+      try {
+        company = await lookupService(id, code, 'company');
+      } catch (e) {
+        await api('/reports/' + id, { method: 'DELETE' }).catch(() => {}); // nessun dato acquisito: non resta un report vuoto
+        throw e;
+      }
+      let risk = null;
+      if (company.status === 'done' && B.openapi.risk) {
+        say('Acquisisco lo storico di bilancio…');
+        try { risk = await lookupService(id, code, 'risk'); } catch (e) { risk = { status: 'error', message: e.message, report: id }; }
+      }
+      say('Preparo il report…');
+      await openReport(id);
+      S.lookup = company;
+      S.lookupRisk = risk;
+      const profile = { finalita: 'G' };
+      (company.proposals || []).forEach((x) => { profile[x.field] = x.value; });
+      await save({ profile, step: 1 });
+      if (company.status !== 'done' || (risk && risk.status === 'pending')) {
+        flash('La banca dati non ha ancora risposto: usa «Controlla di nuovo» tra qualche minuto, poi prosegui dai passi.', 'info');
+        return;
+      }
+      await loadDataset();
+      if (!S.dataset.entries.length) {
+        await save({ step: 2 });
+        flash('Anagrafica compilata, ma la banca dati non ha dati di bilancio per questa impresa: carica almeno un bilancio per proseguire.', 'error');
+        return;
+      }
+      await save({ sections_selected: defaultSelection(), step: 4 });
+      window.scrollTo(0, 0);
+      if (risk && risk.status === 'error') flash(`Storico di bilancio non acquisito (${risk.message}). Puoi proseguire con il solo ultimo esercizio.`, 'error');
+    } finally { S.quick = null; }
+  }
+
+  /** Il report si basa solo sulla banca dati e gli indicatori non sono ancora calcolati? */
+  const isQuick = () => S.rep.profile.finalita === 'G' && S.rep.files.length > 0 && S.rep.files.every((f) => f.slot === 'A7' || f.slot === 'A8') && !S.kpi && !S.rep.kpi;
+
+  function quickBar(ds) {
+    if (!ds || !isQuick()) return '';
+    const years = [...new Set(ds.entries.map((e) => String(e.period)).filter((p) => /^\d{4}$/.test(p)))].sort();
+    const docs = S.rep.files.map((f) => ds.docs[f.id]).filter(Boolean);
+    const failed = docs.flatMap((d) => (d.checks && d.checks.failed) || []);
+    const run = docs.reduce((a, d) => a + ((d.checks && d.checks.total) || 0), 0);
+    return `<div class="ir-card ir-quickbar ir-rise"><span class="ir-quickbar-i">${I('spark')}</span><div>
+        <h3>Check-up rapido: i dati sono pronti</h3>
+        <p>${S.rep.profile.ragione_sociale ? `<b>${esc(S.rep.profile.ragione_sociale)}</b> · ` : ''}${years.length > 1 ? 'esercizi' : 'esercizio'} ${esc(years.join(', '))} · ${run ? `quadrature superate: ${run - failed.length} su ${run}${failed.length ? ` (non superate: ${esc(failed.join('; '))})` : ''}` : 'quadrature non eseguibili'} · ${plural(S.rep.sections_selected.length, 'capitolo', 'capitoli')}.
+        I valori vengono dalla banca dati e non da un bilancio caricato da te: il report lo dichiara nella premessa.</p></div>
+      <button class="ir-btn ir-btn-primary ir-btn-lg" data-a="quick-run" ${S.busy || jobActive() ? 'disabled' : ''}>${I('check')} ${B.hasKey ? 'Conferma i dati e scrivi il report' : 'Conferma i dati e calcola'}</button></div>`;
+  }
+
+  async function quickRun() {
+    S.msg = null;
+    const todo = S.dataset.entries.some((e) => e.db_only && e.status === 'to_verify');
+    if (todo) {
+      const r = await api(`/reports/${S.rep.id}/openapi-confirm`, { method: 'POST' });
+      delete r.confirmed;
+      S.rep = r;
+      await loadDataset();
+    }
+    const r = await api(`/reports/${S.rep.id}/compute`, { method: 'POST' });
+    S.rep = r;
+    S.kpi = { ...r.kpi, nodes: r.kpi_full.nodes, checks: r.kpi_full.checks, periods: r.kpi_full.periods };
+    const failed = (S.kpi.checks || []).filter((c) => c.ok === false).length;
+    const left = S.rep.derived.dataset.da_verificare;
+    if (failed || left) {
+      flash(`Mi fermo qui: ${[failed ? plural(failed, 'controllo di quadratura non superato', 'controlli di quadratura non superati') : '', left ? plural(left, 'dato ancora da verificare', 'dati ancora da verificare') : ''].filter(Boolean).join(' e ')}. Controlla il cruscotto, poi approva per scrivere il report.`, 'error');
+      return;
+    }
+    if (!B.hasKey) { flash('Indicatori calcolati. Per scrivere il report serve la chiave API di Anthropic nelle impostazioni.', 'info'); return; }
+    S.rep = await api(`/reports/${S.rep.id}/approve`, { method: 'POST' });
+    S.kpi = S.rep.kpi;
+    await loadDoc();
+    const w = await api(`/reports/${S.rep.id}/write`, { method: 'POST', json: {} });
+    S.rep.job = w.job;
+    S.rep.report = { sections: {} };
+    startPolling();
+    window.scrollTo(0, 0);
   }
 
   // ------------------------------------------------------------------ percorso (stepper)
@@ -336,6 +456,7 @@
     return `
       <div class="ir-topbar">
         <button class="ir-btn ir-btn-ghost ir-btn-sm" data-a="back">${I('left')} Tutti i report</button>
+        <img class="ir-topbar-logo" src="${esc(B.logo)}" alt="Integra Business Training">
         <div class="ir-topbar-t"><div class="ir-eyebrow">Report di consulenza</div><h1>${esc(r.profile.ragione_sociale || 'Nuovo report')}</h1></div>
         ${costBadge()}
         <span class="ir-pill ir-pill-ai">${I('spark')} ${esc(B.model)}</span>
@@ -745,7 +866,7 @@
         ${stepHead(4, 'Dati e indicatori', 'L\'AI legge ogni documento ed estrae i singoli valori con pagina e citazione. Non fa calcoli: somme, indici e verifiche li esegue il plugin con formule fisse. Tu controlli, risolvi i dubbi e approvi.')}
         <div class="ir-substep"><span>4a</span><h3>Estrazione dai documenti</h3></div>
         <div class="ir-xfiles">${fileCards}</div>
-        ${dbBanner(ds)}
+        ${quickBar(ds) || dbBanner(ds)}
         <div class="ir-actions"><span class="ir-muted">${pending ? plural(pending, 'documento da elaborare', 'documenti da elaborare') : 'Tutti i documenti sono stati elaborati.'}</span><button class="ir-btn ir-btn-primary" data-a="extract" ${pending && !jobActive() ? '' : 'disabled'}>${I('spark')} Estrai i dati da ${plural(pending, 'documento', 'documenti')}</button></div>
       </div>
       ${ds ? compareRoom(ds, sum) : ''}
@@ -1169,7 +1290,8 @@
       ? `<div class="ir-done-banner warn ir-rise"><span>${I('alert')}</span><div><h3>Report incompleto: ${pending.length === 1 ? 'manca un capitolo' : `mancano ${pending.length} capitoli`}</h3><p>Non consegnare il documento in questo stato. I capitoli già pronti non vengono riscritti.</p></div>
         <button class="ir-btn ir-btn-primary" data-a="resume" ${jobActive() ? 'disabled' : ''}>${I('spark')} Completa i capitoli mancanti (${pending.length})</button></div>`
       : `<div class="ir-done-banner ir-rise"><span>${I('check')}</span><div><h3>Il report è pronto</h3><p>Ogni numero evidenziato è cliccabile e porta alla sua fonte. Il report per il cliente è pulito: niente nomi di file, operatori o note di lavorazione.</p></div>
-        <button class="ir-btn ir-btn-primary" data-a="docx" data-kind="cliente">${I('download')} Report per il cliente</button></div>`;
+        <button class="ir-btn ir-btn-primary" data-a="docx" data-kind="cliente">${I('download')} Word</button>
+        <button class="ir-btn ir-btn-primary" data-a="pdf">${I('download')} PDF</button></div>`;
 
     return `${banner}
       <div class="ir-viewer">
@@ -1179,7 +1301,8 @@
         <div class="ir-toc-actions">
           <button class="ir-btn ir-btn-primary" data-a="docx" data-kind="cliente">${I('download')} Report per il cliente (.docx)</button>
           <button class="ir-btn ir-btn-ghost" data-a="docx" data-kind="audit">${I('shield')} Fascicolo di audit interno (.docx)</button>
-          <button class="ir-btn ir-btn-ghost" data-a="print">${I('print')} Stampa / PDF del report cliente</button>
+          <button class="ir-btn ir-btn-primary" data-a="pdf">${I('download')} Report per il cliente (PDF)</button>
+          <button class="ir-btn ir-btn-ghost" data-a="print">${I('print')} Stampa dal browser</button>
           <button class="ir-btn ir-btn-ghost" data-a="write" ${jobActive() ? 'disabled' : ''}>${I('refresh')} Rigenera tutto</button>
         </div>
         <p class="ir-muted">Il fascicolo di audit (checklist, controlli di quadratura, tracciabilità di ogni numero, citazioni) resta allo studio. I file Word si aprono anche in Google Docs.</p>
@@ -1636,6 +1759,10 @@
       case 'resume': guard(async () => { const r = await api(`/reports/${S.rep.id}/write`, { method: 'POST', json: { resume: true } }); S.rep.job = r.job; startPolling(); window.scrollTo({ top: 0, behavior: 'smooth' }); }); break;
       case 'rewrite': guard(async () => { const r = await api(`/reports/${S.rep.id}/write`, { method: 'POST', json: { sections: [el.dataset.sid] } }); S.rep.job = r.job; startPolling(); window.scrollTo({ top: 0, behavior: 'smooth' }); }); break;
       case 'print': printReport(); break;
+      case 'pdf': window.location.href = `${B.rest}/reports/${S.rep.id}/pdf?_wpnonce=${encodeURIComponent(B.nonce)}`; break;
+      case 'quick-run':
+        if (confirm('Confermi i dati di bilancio della banca dati senza confrontarli con il bilancio depositato? Ogni voce resterà segnata come confermata da te. Se una quadratura non torna, il lavoro si ferma prima della stesura.')) guard(quickRun);
+        break;
       case 'docx': guard(async () => {
         await uploadCharts();
         window.location.href = `${B.rest}/reports/${S.rep.id}/docx?kind=${el.dataset.kind}&_wpnonce=${encodeURIComponent(B.nonce)}`;
@@ -1650,6 +1777,8 @@
     const fd = Object.fromEntries(new FormData(f).entries());
     if (a === 'create') {
       guard(async () => { const r = await api('/reports', { method: 'POST', json: { title: fd.title } }); await openReport(r.id); });
+    } else if (a === 'quick') {
+      guard(() => quickCheckup(fd.code.trim()));
     } else if (a === 'lookup') {
       guard(async () => {
         const r = await api(`/reports/${S.rep.id}/openapi`, { method: 'POST', json: { code: fd.code, refresh: !!fd.refresh } });

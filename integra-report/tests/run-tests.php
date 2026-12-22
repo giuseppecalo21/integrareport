@@ -276,6 +276,9 @@ $read = function (string $kind) use ($state): array {
     $zip->open($path);
     $ok = true;
     for ($i = 0; $i < $zip->numFiles; $i++) {
+        if (str_starts_with($zip->getNameIndex($i), 'word/media/')) {
+            continue; // immagini dei grafici
+        }
         $dom = new DOMDocument();
         if (!@$dom->loadXML($zip->getFromIndex($i))) {
             $ok = false;
@@ -301,6 +304,20 @@ check('fascicolo di audit: ogni collegamento interno ha la sua voce di tracciabi
 check('quadro normativo di lavoro privo di istruzioni operative e disclaimer', !str_contains(IR_Context::norm_reference(), 'DISCLAIMER') && !str_contains(IR_Context::norm_reference(), 'Quando produci') && str_contains(IR_Context::norm_reference(), 'ZES UNICA'));
 $dims = IR_Context::dimension_refs($calc);
 check('dati dimensionali (ricavi, attivo, patrimonio netto) disponibili per ogni capitolo', in_array('K:RICAVI@2024', $dims, true) && in_array('V:SP_TOT_ATT@2024', $dims, true) && in_array('K:PN@2024', $dims, true));
+
+echo "PDF generato sul server\n";
+if (is_file(IR_DIR . 'vendor/autoload.php')) {
+    require_once IR_DIR . 'vendor/autoload.php';
+    require_once IR_DIR . 'includes/class-ir-pdf.php';
+    $pdfObj = new IR_Pdf($state);
+    $html = $pdfObj->html();
+    $pdfLeaks = array_filter(['bilancio2024.pdf', 'operatore_wp', 'Tester', 'Riferimento normativo interno', 'DISCLAIMER OBBLIGATORIO', 'Checklist delle operazioni', 'vecchio titolo'], fn($t) => str_contains($html, $t));
+    check('PDF: nessun nome di file, utente o materiale interno', !$pdfLeaks, implode(', ', $pdfLeaks));
+    $bin = $pdfObj->render();
+    check('PDF: copertina con logo Integra, cruscotto e grafici vettoriali', str_starts_with($bin, '%PDF-') && strlen($bin) > 50000 && substr_count($html, 'data:image/svg+xml') >= 5 && str_contains($html, 'data:image/png;base64') && str_contains($html, 'Cruscotto di sintesi'));
+} else {
+    echo "  (saltato: esegui composer install per provare il PDF)\n";
+}
 
 echo "Contesto globale e stesura dei capitoli\n";
 IR_Claude::$reply = json_encode([
@@ -516,11 +533,11 @@ $dash8 = $ch8->dashboard();
 check('cruscotto: riquadri, andamenti, margini, pagella e struttura', array_column($dash8, 'id') === ['dash-tiles', 'dash-trend', 'dash-margini', 'dash-pagella', 'dash-struttura']);
 check('ogni grafico è un SVG ben formato con impronta', !array_filter($dash8, function ($c) { $d = new DOMDocument(); return !@$d->loadXML($c['svg']) || !preg_match('/^[a-f0-9]{12}$/', $c['hash']); }));
 check('riquadri: valore e variazione sull\'esercizio precedente', str_contains($dash8[0]['svg'], '3,67 mln €') && str_contains($dash8[0]['svg'], '+6,8% sul 2023'));
-check('pagella: giudizi con icona e testo, mai solo colore', str_contains($dash8[3]['svg'], 'Attenzione') && str_contains($dash8[3]['svg'], '✓'));
+check('pagella: giudizi con icona e testo, mai solo colore', str_contains($dash8[3]['svg'], 'Attenzione') && str_contains($dash8[3]['svg'], 'M5,9.2 L7.9,12'));
 $s4 = $ch8->forSection('S4');
-check('cascata dal valore della produzione all\'utile con le sole voci del motore', $s4[0]['id'] === 'S4-ponte' && str_contains($s4[0]['svg'], '338 mila') && $s4[0]['anchor'] === 'ce_va');
+check('cascata dal valore della produzione all\'utile con le sole voci del motore', $s4[0]['id'] === 's4-ponte' && str_contains($s4[0]['svg'], '338 mila') && $s4[0]['anchor'] === 'ce_va');
 $blk = IR_Document::place_charts([['type' => 'p', 'inline' => []], ['type' => 'table', 'id' => 'ce_va'], ['type' => 'p', 'inline' => []]], $s4);
-check('grafici inseriti subito dopo la tabella di riferimento, nell\'ordine', array_column($blk, 'type') === ['p', 'table', 'chart', 'chart', 'p'] && $blk[2]['id'] === 'S4-ponte');
+check('grafici inseriti subito dopo la tabella di riferimento, nell\'ordine', array_column($blk, 'type') === ['p', 'table', 'chart', 'chart', 'p'] && $blk[2]['id'] === 's4-ponte');
 $noz = (new IR_Charts($s8, $k8))->forSection('S7');
 check('nessun grafico se l\'indicatore non è calcolabile (Z-Score senza riserve di utili)', $noz === []);
 $stD = $state;
@@ -535,12 +552,12 @@ $zD = new ZipArchive();
 $zD->open($pathD);
 $xmlD = $zD->getFromName('word/document.xml');
 $relD = $zD->getFromName('word/_rels/document.xml.rels');
-$okD = $zD->locateName('word/media/grafico1.png') !== false && str_contains($xmlD, 'r:embed="rIdImg1"') && str_contains($relD, 'media/grafico1.png') && str_contains($zD->getFromName('[Content_Types].xml'), 'image/png');
+$okD = $zD->locateName('word/media/logo.png') !== false && $zD->locateName('word/media/grafico2.png') !== false && str_contains($xmlD, 'r:embed="rIdImg1"') && str_contains($xmlD, 'r:embed="rIdImg2"') && str_contains($relD, 'media/logo.png') && str_contains($relD, 'media/grafico2.png') && str_contains($zD->getFromName('[Content_Types].xml'), 'image/png');
 $domD = new DOMDocument();
 $okD = $okD && @$domD->loadXML($xmlD) && str_contains($xmlD, 'Cruscotto di sintesi');
 $zD->close();
 @unlink($pathD);
-check('Word: cruscotto con l\'immagine del grafico, relazione e tipo di contenuto corretti', $okD);
+check('Word: logo Integra in copertina e cruscotto con l\'immagine del grafico, relazione e tipo di contenuto corretti', $okD);
 
 
 echo "Copertina\n";
@@ -548,12 +565,28 @@ $ck = IR_Document::cover_kpis($k8);
 check('copertina: tre numeri chiave dal motore (ricavi con variazione, EBITDA margin, rating)', array_column($ck, 'label') === ['Ricavi', 'EBITDA margin', 'Rating interno'] && $ck[0]['value'] === '3,67 mln €' && str_contains($ck[0]['note'], '+6,8% sul 2023') && $ck[2]['value'] === 'A');
 $cs = IR_Document::cover_summary($k8);
 check('copertina: giudizio sintetico sugli indicatori dell\'ultimo esercizio', $cs['year'] === '2024' && $cs['good'] + $cs['warn'] + $cs['bad'] >= 3 && $cs['warn'] >= 1);
-check('copertina: senza logo valido nessun indirizzo esposto', IR_Document::logo_url() === '');
+$integra = IR_URL . IR_Document::LOGO;
+$lf = IR_Document::logo_file();
+check('copertina: senza impostazioni compare il logo Integra compreso nel plugin', IR_Document::logo_url() === $integra && $lf && $lf['w'] > 3 * $lf['h']);
 $GLOBALS['opts']['ir_logo'] = 'https://esempio.it/wp-content/uploads/logo.png';
 check('copertina: logo accettato solo se PNG o JPG da indirizzo web', IR_Document::logo_url() === 'https://esempio.it/wp-content/uploads/logo.png');
 $GLOBALS['opts']['ir_logo'] = 'javascript:alert(1)';
-check('copertina: indirizzo del logo non valido scartato', IR_Document::logo_url() === '');
+check('copertina: indirizzo del logo non valido scartato, resta il logo Integra', IR_Document::logo_url() === $integra);
+$GLOBALS['opts']['ir_logo'] = 'https://esempio.it/altro-logo.png';
+check('copertina: logo dello studio non trovato sul server, nessun marchio sbagliato in Word e PDF', IR_Document::logo_file() === null);
 unset($GLOBALS['opts']['ir_logo']);
+
+echo "Grafici aggiunti dalla versione 1.3\n";
+$crf = $calc;
+foreach (['RF_A' => 80000, 'RF_B' => -50000, 'RF_C' => -10000] as $k => $v) { $crf['nodes']["$k@2024"] = ['value' => $v]; }
+$chx = new IR_Charts($state, $crf);
+$extra = array_merge($chx->forSection('S5'), $chx->forSection('S6'), $chx->forSection('S10'), $chx->forSection('S13'), $chx->forSection('S14'));
+$xids = array_column($extra, 'id');
+check('grafici di redditività, rendiconto, ciclo di cassa, DSCR e stress', !array_diff(['s5-redditivita', 's6-flussi', 's10-ciclo', 's13-dscr', 's14-stress'], $xids), implode(', ', $xids));
+check('SVG ben formati e identificativi accettati dal salvataggio delle immagini', !array_filter($extra, fn($c) => !@(new DOMDocument())->loadXML($c['svg']) || !@(new DOMDocument())->loadXML(IR_Charts::svg_for_pdf($c['svg'])) || !preg_match('/^[a-z0-9-]{1,40}$/', $c['id'])));
+$cnv = $calc;
+$cnv['nodes']['DSCR@prosp']['value'] = null;
+check('DSCR non valutabile: nessun grafico', (new IR_Charts($state, $cnv))->forSection('S13') === []);
 
 echo "\n$ok superati, $fail falliti\n";
 exit($fail ? 1 : 0);

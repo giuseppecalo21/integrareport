@@ -11,9 +11,15 @@ final class IR_Admin
 {
     public static function menu(): void
     {
-        add_menu_page('Integra Report', 'Integra Report', IR_CAP, 'integra-report', [self::class, 'render_app'], 'dashicons-chart-area', 26);
+        add_menu_page('Integra Report', 'Integra Report', IR_CAP, 'integra-report', [self::class, 'render_app'], self::menu_icon(), 26);
         add_submenu_page('integra-report', 'Report', 'Report', IR_CAP, 'integra-report', [self::class, 'render_app']);
         add_submenu_page('integra-report', 'Impostazioni', 'Impostazioni', 'manage_options', 'integra-report-settings', [self::class, 'render_settings']);
+    }
+
+    /** Il triangolo del logo Integra come icona del menu (WordPress la ricolora secondo il tema). */
+    private static function menu_icon(): string
+    {
+        return 'data:image/svg+xml;base64,' . base64_encode('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20"><path fill="#a7aaad" fill-rule="evenodd" d="M10 2 L19 17.5 L2.4 17.5 L1 15.4 Z M12.9 7.8 L7.4 11 L17 16.4 Z"/></svg>');
     }
 
     public static function register_settings(): void
@@ -102,6 +108,8 @@ final class IR_Admin
                 'risk' => IR_Openapi::risk_enabled(), 'riskPrice' => IR_Openapi::risk_price()],
             'model' => self::model_summary(),
             'user' => $u->display_name,
+            'logo' => IR_URL . IR_Document::LOGO,
+            'logoLight' => IR_URL . 'assets/img/logo-integra-chiaro.png',
             'settingsUrl' => current_user_can('manage_options') ? admin_url('admin.php?page=integra-report-settings') : '',
         ]);
     }
@@ -145,6 +153,7 @@ final class IR_Admin
         $defaults = wp_json_encode(IR_Params::defaults(), JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
         ?>
         <div class="wrap">
+            <p style="margin:18px 0 4px"><img src="<?php echo esc_url(IR_URL . IR_Document::LOGO); ?>" alt="Integra Business Training" width="218" height="50" style="background:#fff;padding:12px 16px;border-radius:10px"></p>
             <h1>Integra Report — Impostazioni</h1>
             <?php settings_errors(); ?>
             <form method="post" action="options.php">
@@ -246,7 +255,7 @@ final class IR_Admin
                     <tr><th scope="row"><label for="ir_studio">Nome dello studio</label></th><td><input type="text" id="ir_studio" name="ir_studio" class="regular-text" value="<?php echo esc_attr((string) get_option('ir_studio', 'Integra')); ?>"></td></tr>
                     <tr><th scope="row"><label for="ir_logo">Logo dello studio</label></th><td>
                         <input type="url" id="ir_logo" name="ir_logo" class="large-text code" value="<?php echo esc_attr((string) get_option('ir_logo', '')); ?>" placeholder="https://…/wp-content/uploads/logo-studio.png">
-                        <p class="description">Indirizzo di un'immagine PNG o JPG caricata nella Libreria media (Media › Aggiungi nuovo, poi «Copia URL»). Compare in copertina nel report, nella stampa e nel file Word; meglio un logo orizzontale su sfondo trasparente o bianco.</p>
+                        <p class="description">Lascia vuoto per usare il logo <strong>Integra Business Training</strong> compreso nel plugin. Per un altro logo indica l'indirizzo di un'immagine PNG o JPG caricata nella Libreria media (Media › Aggiungi nuovo, poi «Copia URL»). Compare in copertina a schermo, in stampa, nel PDF e nel file Word; meglio un logo orizzontale su sfondo trasparente o bianco.</p>
                     </td></tr>
                     <tr><th scope="row"><label for="ir_sito">Sito web</label></th><td><input type="text" id="ir_sito" name="ir_sito" class="regular-text" value="<?php echo esc_attr((string) get_option('ir_sito', '')); ?>"></td></tr>
                     <tr><th scope="row"><label for="ir_consulente">Firma / qualifica del consulente</label></th><td><textarea id="ir_consulente" name="ir_consulente" rows="3" class="large-text"><?php echo esc_textarea((string) get_option('ir_consulente', '')); ?></textarea></td></tr>

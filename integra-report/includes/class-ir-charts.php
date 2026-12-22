@@ -102,9 +102,13 @@ final class IR_Charts
         $list = match ($sid) {
             'S3' => [[$this->structureYears(), 'sp_finanziario']],
             'S4' => [[$this->waterfall(), 'ce_va'], [$this->trendColumns('S4'), 'ce_va']],
-            'S5' => [[$this->marginLines('S5'), 'indici_reddituali'], [$this->liquidityLines(), 'indici_liquidita'], [$this->scorecard('S5'), 'benchmark']],
+            'S5' => [[$this->marginLines('S5'), 'indici_reddituali'], [$this->returnLines(), 'indici_reddituali'], [$this->liquidityLines(), 'indici_liquidita'], [$this->scorecard('S5'), 'benchmark']],
+            'S6' => [[$this->cashflow(), 'rendiconto']],
             'S7' => [[$this->zscore(), 'zscore']],
             'S9' => [[$this->columnsOf('S9', 'PFN', 'Posizione finanziaria netta negli esercizi', 'Valori positivi: debiti finanziari superiori alla liquidità', self::S1), 'pfn']],
+            'S10' => [[$this->cashCycle(), 'ccc']],
+            'S13' => [[$this->dscr(), 'dscr']],
+            'S14' => [[$this->stress(), 'stress']],
             'S16' => [[$this->columnsOf('S16', 'CCN', 'Capitale circolante netto negli esercizi', 'Attivo corrente meno passivo corrente', self::S1), 'ccn']],
             'S21' => [[$this->rating(), null]],
             default => [],
@@ -121,6 +125,7 @@ final class IR_Charts
 
     private function chart(string $id, string $title, string $subtitle, string $svg, int $h, string $note = ''): array
     {
+        $id = strtolower($id); // l'identificativo diventa anche il nome del file dell'immagine
         return ['type' => 'chart', 'id' => $id, 'title' => $title, 'subtitle' => $subtitle, 'note' => $note, 'svg' => $svg, 'w' => self::W, 'h' => $h, 'hash' => substr(md5($svg), 0, 12)];
     }
 
@@ -146,7 +151,7 @@ final class IR_Charts
             if (!isset($s[$p])) {
                 continue;
             }
-            $tiles[] = ['label' => $label, 'series' => $s, 'up_good' => $upGood, 'unit' => $unit];
+            $tiles[] = ['ref' => ($isData ? 'V:' : 'K:') . "$key@$p", 'label' => $label, 'series' => $s, 'up_good' => $upGood, 'unit' => $unit];
         }
         if (count($tiles) < 3) {
             return null;
@@ -171,7 +176,7 @@ final class IR_Charts
         $s = $t['series'];
         $v = $s[$p];
         $ys = array_map('strval', array_keys($s));
-        $o = '<g transform="translate(' . $this->f($x) . ',' . $this->f($y) . ')">';
+        $o = '<g class="ir-tile-g" data-a="trace" data-ref="' . $this->x($t['ref']) . '" transform="translate(' . $this->f($x) . ',' . $this->f($y) . ')">';
         $o .= '<rect x="0.5" y="0.5" width="' . $this->f($w - 1) . '" height="' . $this->f($h - 1) . '" rx="12" fill="#ffffff" stroke="rgba(11,11,11,0.10)"/>';
         $o .= $this->text(16, 26, $t['label'], 12, self::INK2);
         $o .= $this->text(16, 60, $this->fmtVal($v, $t['unit']), 26, self::INK, 'start', 600);
@@ -190,8 +195,8 @@ final class IR_Charts
             }
             $good = ($d >= 0) === $t['up_good'];
             $col = abs($d) < 0.0001 ? self::INK2 : ($good ? self::GOOD_TXT : self::BAD);
-            $arrow = $d >= 0 ? '▲' : '▼';
-            $o .= $this->text(16, 84, "{$arrow} {$dTxt} sul " . $ys[$prevKey - 1], 11.5, $col, 'start', 600);
+            $o .= '<path d="' . ($d >= 0 ? 'M16,84 L25,84 L20.5,76 Z' : 'M16,76 L25,76 L20.5,84 Z') . '" fill="' . $col . '"/>';
+            $o .= $this->text(30, 84, "{$dTxt} sul " . $ys[$prevKey - 1], 11.5, $col, 'start', 600);
         }
         // sparkline: grigio, ultimo punto in evidenza
         if (count($s) >= 2) {
@@ -416,6 +421,94 @@ final class IR_Charts
         return $this->chart('S7-zscore', 'Z-Score di Altman rispetto alle aree di rischio', $P['nome'] . '; soglie ' . IR_Format::num($P['distress'], 2) . ' e ' . IR_Format::num($P['safe'], 2), $svg, $h);
     }
 
+    /** ROE e ROI negli esercizi. */
+    private function returnLines(): ?array
+    {
+        $series = [];
+        foreach ([['ROE', 'ROE', self::S1], ['ROI', 'ROI', self::S2]] as [$n, $k, $c]) {
+            $s = $this->series($k);
+            if (count($s) >= 2) {
+                $series[] = ['name' => $n, 'color' => $c, 'values' => $s];
+            }
+        }
+        if (!$series) {
+            return null;
+        }
+        [$svg, $h] = $this->lines($series, 'pct');
+        $names = implode(' e ', array_column($series, 'name'));
+        return $this->chart('S5-redditivita', 'Redditività del capitale negli esercizi', "$names, valori percentuali", $svg, $h);
+    }
+
+    /** Flussi del rendiconto finanziario per area di gestione. */
+    private function cashflow(): ?array
+    {
+        $series = [];
+        foreach ([['Gestione operativa', 'RF_A', self::S1], ['Investimenti', 'RF_B', self::S2], ['Finanziamenti', 'RF_C', self::S3]] as [$n, $k, $c]) {
+            $s = $this->series($k);
+            if ($s) {
+                $series[] = ['name' => $n, 'color' => $c, 'values' => $s];
+            }
+        }
+        if (count($series) < 3) {
+            return null;
+        }
+        [$svg, $h] = $this->columns($series, 'eur');
+        return $this->chart('S6-flussi', 'Flussi finanziari per area di gestione', 'Importi in euro; valori negativi: liquidità assorbita', $svg, $h);
+    }
+
+    private function cashCycle(): ?array
+    {
+        $p = $this->last();
+        if (!$p) {
+            return null;
+        }
+        $rows = [];
+        foreach (['DSO' => 'Giorni medi di incasso', 'DIO' => 'Giorni medi di giacenza', 'DPO' => 'Giorni medi di pagamento', 'CCC' => 'Ciclo di cassa'] as $k => $label) {
+            $v = $this->node($k, $p);
+            if ($v !== null) {
+                $rows[] = ['label' => $label, 'value' => $v, 'display' => $this->fmtVal($v, 'gg'), 'color' => $k === 'CCC' ? self::S2 : self::S1];
+            }
+        }
+        if (count($rows) < 2) {
+            return null;
+        }
+        [$svg, $h] = $this->hbars($rows);
+        return $this->chart('S10-ciclo', "Le componenti del ciclo di cassa (esercizio {$p})", 'Giorni; ciclo di cassa = incasso + giacenza − pagamento', $svg, $h);
+    }
+
+    private function dscr(): ?array
+    {
+        $v = $this->node('DSCR', 'prosp');
+        $s = IR_Params::get()['soglie']['DSCR'] ?? null;
+        if ($v === null || !$s) {
+            return null;
+        }
+        [$bad, $good] = [(float) $s['bad'], (float) $s['good']];
+        $hi = max($good * 2, $v * 1.1);
+        $min = min(0.0, $v * 1.1);
+        $zones = [['from' => $min, 'to' => $bad, 'level' => 'bad', 'label' => 'Segnale di allarme'], ['from' => $bad, 'to' => $good, 'level' => 'warn', 'label' => 'Attenzione'], ['from' => $good, 'to' => $hi, 'level' => 'good', 'label' => 'Adeguato']];
+        [$svg, $h] = $this->zoneBar($zones, ['DSCR a 12 mesi' => $v], $min, $hi, 2);
+        return $this->chart('S13-dscr', 'DSCR a 12 mesi rispetto alle soglie', 'Flussi al servizio del debito rispetto al debito da rimborsare', $svg, $h);
+    }
+
+    private function stress(): ?array
+    {
+        $rows = [];
+        foreach (IR_Params::get()['stress']['scenari'] ?? [] as $i => $sc) {
+            $v = $this->node('STRESS_DSCR', 'S' . $i);
+            if ($v !== null) {
+                $lvl = $this->evalOf('STRESS_DSCR', 'S' . $i)['level'] ?? null;
+                $rows[] = ['label' => 'Scenario ' . mb_strtolower($sc['nome']), 'value' => $v, 'display' => IR_Format::num($v, 2) . ($lvl ? ' · ' . IR_Calculator::level_label($lvl) : ''), 'color' => self::S1];
+            }
+        }
+        $s = IR_Params::get()['soglie']['DSCR'] ?? null;
+        if (!$rows || !$s) {
+            return null;
+        }
+        [$svg, $h] = $this->hbars($rows, (float) $s['good'], 'Soglia di adeguatezza ' . IR_Format::num($s['good'], 1));
+        return $this->chart('S14-stress', 'DSCR nei diversi scenari di stress', 'Capacità di servire il debito se le ipotesi peggiorano', $svg, $h);
+    }
+
     private function rating(): ?array
     {
         $s = $this->series('RATING');
@@ -456,7 +549,8 @@ final class IR_Charts
     /** Colonne raggruppate per esercizio (una sola scala). */
     private function columns(array $series, string $unit): array
     {
-        $years = $this->years;
+        // un esercizio senza alcun valore (es. il primo nel rendiconto) non occupa spazio nel grafico
+        $years = array_values(array_filter($this->years, static fn($y) => (bool) array_filter($series, static fn($s) => isset($s['values'][$y]))));
         $legendH = count($series) > 1 ? 26 : 0;
         $top = $legendH + 18;
         $plotH = 190;
@@ -672,6 +766,38 @@ final class IR_Charts
         return [$this->svg($h, $g), $h];
     }
 
+    /** Barre orizzontali con valore scritto accanto e, se indicata, una linea di riferimento. */
+    private function hbars(array $rows, ?float $ref = null, string $refLabel = ''): array
+    {
+        $left = 190;
+        $right = 120;
+        $rh = 36;
+        $top = $ref !== null ? 24 : 4;
+        $vals = array_column($rows, 'value');
+        $lo = min(0, min($vals));
+        $hi = max(0, max($vals), $ref ?? 0);
+        if ($hi - $lo < 1e-9) {
+            $hi = $lo + 1;
+        }
+        $x = fn($v) => $left + ($v - $lo) / ($hi - $lo) * (self::W - $left - $right);
+        $h = $top + count($rows) * $rh + 6;
+        $g = '';
+        foreach ($rows as $i => $r) {
+            $y = $top + $i * $rh;
+            $a = $x(min(0, $r['value']));
+            $b = $x(max(0, $r['value']));
+            $g .= $this->text(0, $y + 22, $r['label'], 12, self::INK);
+            $g .= '<rect x="' . $this->f($a) . '" y="' . ($y + 8) . '" width="' . $this->f(max(1, $b - $a)) . '" height="20" rx="4" fill="' . $r['color'] . '"/>';
+            $g .= $this->text($b + 8, $y + 22, $r['display'], 11.5, self::INK, 'start', 600);
+        }
+        $g .= '<line x1="' . $this->f($x(0)) . '" x2="' . $this->f($x(0)) . '" y1="' . $top . '" y2="' . ($h - 4) . '" stroke="' . self::AXIS . '" stroke-width="1"/>';
+        if ($ref !== null) {
+            $g .= '<line x1="' . $this->f($x($ref)) . '" x2="' . $this->f($x($ref)) . '" y1="' . ($top - 4) . '" y2="' . ($h - 4) . '" stroke="' . self::INK2 . '" stroke-width="1.5" stroke-dasharray="6 4"/>';
+            $g .= $this->text($x($ref), $top - 9, $refLabel, 10.5, self::INK2, 'middle');
+        }
+        return [$this->svg($h, $g), $h];
+    }
+
     /** Barra a zone di stato con un marcatore per esercizio. */
     private function zoneBar(array $zones, array $markers, float $min, float $max, int $dec): array
     {
@@ -710,13 +836,34 @@ final class IR_Charts
 
     private function statusChip(float $x, float $y, string $level, string $text): string
     {
-        $col = ['good' => self::GOOD, 'warn' => self::WARN, 'bad' => self::BAD][$level];
-        $glyph = ['good' => '✓', 'warn' => '!', 'bad' => '✕'][$level];
-        $ink = $level === 'warn' ? '#0b0b0b' : '#ffffff';
-        $o = '<circle cx="' . $this->f($x + 9) . '" cy="' . $this->f($y + 9) . '" r="9" fill="' . $col . '"/>';
-        $o .= $this->text($x + 9, $y + 13, $glyph, 11, $ink, 'middle', 700);
+        $o = '<g transform="translate(' . $this->f($x) . ',' . $this->f($y) . ')">' . self::status_mark($level) . '</g>';
         $o .= $this->text($x + 24, $y + 13.5, $text, 12, self::INK);
         return $o;
+    }
+
+    /** Icona di stato in un quadrato di 18 punti: disegnata, così non dipende dai caratteri disponibili. */
+    private static function status_mark(string $level): string
+    {
+        return match ($level) {
+            'good' => '<circle cx="9" cy="9" r="9" fill="' . self::GOOD . '"/><path d="M5,9.2 L7.9,12 L13,6.3" fill="none" stroke="#ffffff" stroke-width="2"/>',
+            'warn' => '<circle cx="9" cy="9" r="9" fill="' . self::WARN . '"/><path d="M8,4.2 L10,4.2 L10,10.2 L8,10.2 Z M8,11.8 L10,11.8 L10,13.8 L8,13.8 Z" fill="#0b0b0b"/>',
+            default => '<circle cx="9" cy="9" r="9" fill="' . self::BAD . '"/><path d="M5.8,5.8 L12.2,12.2 M12.2,5.8 L5.8,12.2" fill="none" stroke="#ffffff" stroke-width="2"/>',
+        };
+    }
+
+    public static function status_icon(string $level): string
+    {
+        return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 18 18" width="18" height="18">' . self::status_mark($level) . '</svg>';
+    }
+
+    /**
+     * Lo stesso disegno per il PDF generato sul server: il motore PDF usa i caratteri standard, che
+     * non comprendono alcuni segni matematici, e non gestisce descrizioni e collegamenti.
+     */
+    public static function svg_for_pdf(string $svg): string
+    {
+        $svg = (string) preg_replace('#<title>.*?</title>#s', '', $svg);
+        return strtr($svg, ['font-family="' . self::FONT . '"' => 'font-family="helvetica"', 'font-weight="600"' => 'font-weight="bold"', '−' => '–', '≥' => '&gt;=', '≤' => '&lt;=', 'rgba(11,11,11,0.10)' => '#e6e6e6']);
     }
 
     private function legend(array $series, float $x, float $y): string

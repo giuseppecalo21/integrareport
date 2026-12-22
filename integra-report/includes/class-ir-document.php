@@ -530,11 +530,41 @@ final class IR_Document
         return array_sum($out) >= 3 ? $out + ['year' => (string) $last] : [];
     }
 
-    /** Logo dello studio (indirizzo dalla Libreria media), se impostato. */
-    public static function logo_url(): string
+    /** Logo Integra compreso nel plugin: versione per sfondo chiaro, senza trasparenza. */
+    public const LOGO = 'assets/img/logo-integra.png';
+
+    /** Logo impostato dallo studio (indirizzo dalla Libreria media), se valido. */
+    private static function custom_logo(): string
     {
         $u = trim((string) get_option('ir_logo', ''));
         return preg_match('#^https?://#', $u) && preg_match('/\.(png|jpe?g)(\?.*)?$/i', $u) ? $u : '';
+    }
+
+    /** Logo in copertina: quello delle impostazioni oppure, se non indicato, il logo Integra. */
+    public static function logo_url(): string
+    {
+        return self::custom_logo() ?: IR_URL . self::LOGO;
+    }
+
+    /**
+     * Lo stesso logo come file locale con le sue dimensioni, per Word e PDF. Null se il logo
+     * impostato non si trova sul server: in copertina compare allora il nome dello studio.
+     */
+    public static function logo_file(): ?array
+    {
+        $url = self::custom_logo();
+        if ($url === '') {
+            $path = IR_DIR . self::LOGO;
+        } elseif (function_exists('attachment_url_to_postid') && ($aid = (int) attachment_url_to_postid($url))) {
+            $path = (string) get_attached_file($aid);
+        } else {
+            return null;
+        }
+        $info = is_file($path) ? @getimagesize($path) : false;
+        if (!$info || !in_array($info[2], [IMAGETYPE_PNG, IMAGETYPE_JPEG], true)) {
+            return null;
+        }
+        return ['path' => $path, 'w' => (int) $info[0], 'h' => (int) $info[1], 'ext' => $info[2] === IMAGETYPE_PNG ? 'png' : 'jpg'];
     }
 
     /** Inserisce ogni grafico subito dopo la tabella a cui si riferisce, altrimenti in fondo al capitolo. */
