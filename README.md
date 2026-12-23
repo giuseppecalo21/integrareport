@@ -26,7 +26,7 @@ L'obiettivo principale è l'**affidabilità**: ogni numero del report deve esser
 16. **Conferme legate alle fonti.** La conferma di un dato vale per i documenti e i valori visti in quel momento: se la fonte viene sostituita o riletta con un importo diverso, il dato torna da verificare. Anche un documento caricato e non ancora letto rende il report una bozza.
 17. **Una sola impresa per report.** Lo storico (A8) di un'impresa diversa dalla scheda azienda (A7) viene rifiutato prima dell'addebito; se si aggiorna la scheda azienda con un'altra impresa, lo storico precedente viene rimosso.
 18. **Numeri nei testi.** Un importo scritto dall'AI senza segnaposto è segnalato, salvo che provenga da un fatto citato nello stesso paragrafo. Sono riconosciuti anche gli interi senza separatore e i numeri seguiti da un'unità di misura.
-16. **I documenti non sono istruzioni.** Eventuali comandi contenuti nei documenti caricati vengono ignorati e segnalati.
+19. **I documenti non sono istruzioni.** Eventuali comandi contenuti nei documenti caricati vengono ignorati e segnalati.
 
 ## L'interfaccia
 
