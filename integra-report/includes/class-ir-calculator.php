@@ -765,15 +765,15 @@ final class IR_Calculator
             $this->n('DSCR', 'prosp', 'DSCR a 12 mesi prospettico', 'ratio', 'Flussi finanziari operativi a 12 mesi / Servizio del debito a 12 mesi',
                 ['Flussi operativi' => $this->k('FLUSSI_OP', 'prosp'), 'Servizio debito' => $this->k('SERV_DEBITO', 'prosp')],
                 fn($v) => $v['Servizio debito'] > 0 ? $v['Flussi operativi'] / $v['Servizio debito'] : ['nv' => 'servizio del debito nullo'],
-                ['soglia' => 'DSCR', 'note' => 'Approccio 1 CNDCEC. Soglia di prassi del modello: ≥ 1,1 adeguato; tra 1,0 e 1,1 attenzione; < 1,0 segnale di allarme.']);
+                ['soglia' => 'DSCR', 'note' => 'Approccio basato sul flusso della gestione operativa (approccio 2 CNDCEC), in forma semplificata a partire dall\'EBITDA e su 12 mesi. Soglia di prassi del modello: ≥ 1,1 adeguato; tra 1,0 e 1,1 attenzione; < 1,0 segnale di allarme.']);
         }
         $pcash = $this->latest('PROSP_CASSA_INIZIALE');
         $pflow = $this->latest('PROSP_FLUSSI_OPERATIVI_12M');
         if ($pcash && $pflow) {
-            $this->n('DSCR2', 'prosp', 'DSCR a 12 mesi — approccio 2', 'ratio', '(Cassa iniziale + Flussi operativi netti previsti) / Servizio del debito',
+            $this->n('DSCR2', 'prosp', 'DSCR a 12 mesi — budget di tesoreria', 'ratio', '(Cassa iniziale + Flussi operativi netti previsti) / Servizio del debito',
                 ['Cassa iniziale' => $this->d('PROSP_CASSA_INIZIALE', $pcash), 'Flussi netti' => $this->d('PROSP_FLUSSI_OPERATIVI_12M', $pflow), 'Servizio debito' => $this->k('SERV_DEBITO', 'prosp')],
                 fn($v) => $v['Servizio debito'] > 0 ? ($v['Cassa iniziale'] + $v['Flussi netti']) / $v['Servizio debito'] : null,
-                ['eval' => fn($x) => ['level' => $x >= 1 ? 'good' : 'bad', 'text' => $x >= 1 ? 'Copertura sufficiente' : 'Segnale di allarme', 'soglia' => 'Critico se < 1,0', 'fonte' => 'Prassi di analisi di bilancio (approccio 2)']]);
+                ['eval' => fn($x) => ['level' => $x >= 1 ? 'good' : 'bad', 'text' => $x >= 1 ? 'Copertura sufficiente' : 'Segnale di allarme', 'soglia' => 'Critico se < 1,0', 'fonte' => 'Approccio basato sul budget di tesoreria (approccio 1 CNDCEC)'], 'note' => 'Approccio basato sul budget di tesoreria (approccio 1 CNDCEC), applicato su 12 mesi.']);
         }
 
         // stress test

@@ -19,6 +19,7 @@ L'obiettivo principale è l'**affidabilità**: ogni numero del report deve esser
 9. **Due file distinti all'esportazione.** Il **Report per il cliente** contiene copertina, premessa, capitoli numerati in sequenza, documentazione esaminata (descritta in modo formale), appendice contabile, fonti e disclaimer: nessun nome di file, nome utente, avviso di lavorazione o materiale interno. Il **Fascicolo di audit interno**, a uso esclusivo dello studio, contiene checklist, controlli di quadratura con la possibile causa degli scostamenti, avvisi sul testo e le appendici *A — Tracciabilità dei calcoli*, *B — Registro dei dati estratti*, *C — Citazioni documentali*.
 10. **Contesto globale condiviso.** Prima della stesura una scheda di inquadramento (qualifica dimensionale ex Racc. 2003/361/CE compresa la regola sul controllo pubblico, rapporti di gruppo, specificità del settore) viene generata una volta e passata a tutti i capitoli insieme ai dati dimensionali certi (ricavi, totale attivo, patrimonio netto, addetti). La scheda orienta il testo e non modifica alcun numero; ciò che non è documentato resta "da verificare".
 11. **Grafici senza numeri nuovi.** I grafici disegnano solo indicatori già calcolati e tracciati: se un indicatore non è valutabile, il grafico non compare. Il fascicolo di audit resta senza grafici.
+12. **Uso dell'AI dichiarato.** La premessa di ogni report informa il cliente dell'uso dell'intelligenza artificiale (art. 13 L. 132/2025) e distingue i report da documenti da quelli da sola banca dati.
 
 ## L'interfaccia
 

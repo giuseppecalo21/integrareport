@@ -438,11 +438,11 @@ final class IR_Tables
         }
         $rows = array_merge($this->node_input_rows('FLUSSI_OP@prosp'), [['label' => 'Flussi finanziari operativi a 12 mesi', 'cells' => [$this->cell_node('FLUSSI_OP@prosp')], 'total' => true]],
             $this->node_input_rows('SERV_DEBITO@prosp'), [['label' => 'Servizio del debito a 12 mesi', 'cells' => [$this->cell_node('SERV_DEBITO@prosp')], 'total' => true]],
-            [['label' => 'DSCR a 12 mesi (approccio 1)', 'cells' => [$this->cell_node('DSCR@prosp')], 'total' => true]]);
+            [['label' => 'DSCR a 12 mesi — flusso operativo (approccio 2 CNDCEC)', 'cells' => [$this->cell_node('DSCR@prosp')], 'total' => true]]);
         if (isset($this->nodes['DSCR2@prosp'])) {
-            $rows[] = ['label' => 'DSCR a 12 mesi (approccio 2)', 'cells' => [$this->cell_node('DSCR2@prosp')], 'total' => true];
+            $rows[] = ['label' => 'DSCR a 12 mesi — budget di tesoreria (approccio 1 CNDCEC)', 'cells' => [$this->cell_node('DSCR2@prosp')], 'total' => true];
         }
-        return ['title' => 'Calcolo del DSCR a 12 mesi', 'columns' => ['Voce', 'Valore'], 'rows' => $rows, 'notes' => ['DSCR = (EBITDA prospettico − imposte − variazione del CCN) / (quote capitale + interessi a 12 mesi). Approccio 1 CNDCEC.']];
+        return ['title' => 'Calcolo del DSCR a 12 mesi', 'columns' => ['Voce', 'Valore'], 'rows' => $rows, 'notes' => ['DSCR = (EBITDA prospettico − imposte − variazione del CCN) / (quote capitale + interessi a 12 mesi). Approccio 2 CNDCEC in forma semplificata, applicato su 12 mesi.']];
     }
 
     private function t_stress(): ?array

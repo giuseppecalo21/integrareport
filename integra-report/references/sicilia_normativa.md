@@ -123,7 +123,7 @@ Definita dall'art. 5 D.Lgs. 446/1997:
 BASE IMPONIBILE IRAP = Valore della Produzione Netto
                     = A (Valore Produzione, CEE) - B (Costi Produzione, CEE)
                       ESCLUSI:
-                      + B.9) Costi per il personale (con eccezioni — vedi cuneo fiscale)
+                      + B.9) Costi per il personale (con eccezioni — vedi deduzioni per il personale)
                       + B.10.c) Svalutazioni delle immobilizzazioni materiali e immateriali
                       + B.10.d) Svalutazioni dei crediti compresi nell'attivo circolante
                       + B.12) Accantonamenti per rischi
@@ -131,15 +131,15 @@ BASE IMPONIBILE IRAP = Valore della Produzione Netto
                     + Variazioni IRAP-specifiche (es. interessi su leasing)
 ```
 
-### Deduzioni rilevanti (cuneo fiscale)
-- Contributi previdenziali e assistenziali a carico del datore
-- Spese per apprendisti, disabili, personale per ricerca e sviluppo
-- Deduzione forfettaria per dipendenti a tempo indeterminato (€ 7.500 per dipendente, € 13.500 per donne e under 35)
+### Deduzioni per il personale (art. 11 D.Lgs. 446/1997, dopo l'art. 10 D.L. 73/2022 — verificato a dicembre 2026)
+- **Dipendenti a tempo indeterminato**: deduzione integrale del costo complessivo (comma 4-octies). Ha sostituito il precedente sistema di deduzioni analitiche e forfettarie per dipendente: NON indicare importi fissi per dipendente
+- **Lavoratori stagionali**: deduzione del 70% del costo, se impiegati per almeno 120 giorni in due periodi d'imposta
+- **Altri dipendenti** (es. tempo determinato): restano solo deduzioni specifiche, da verificare sulle istruzioni del modello IRAP dell'anno
 
 ### Formula per il Report
 ```
 IRAP DOVUTA = Base Imponibile IRAP × 3,9% (Sicilia ordinaria 2026)
-            = (VP - Costi B esclusi voci sopra - Deduzioni cuneo) × 0,039
+            = (VP - Costi B esclusi voci sopra - Deduzioni per il personale) × 0,039
 ```
 
 ---
@@ -208,11 +208,13 @@ dove:
 - **Composizione**: 50% contributo a fondo perduto + 50% finanziamento bancario assistito da garanzia ISMEA
 - **Settori ammessi**: artigianato, industria, servizi, turismo, ristorazione (esclusi commercio puro e settori esclusi GBER)
 
-### B) Transizione 5.0 (D.L. 19/2024)
-- **Tipologia**: credito d'imposta per investimenti in beni strumentali 4.0 connessi a risparmio energetico
-- **Aliquote**: variabili dal 35% al 45% a seconda della riduzione consumi (5-10%; >10%)
-- **Cumulabilità con ZES Unica**: SÌ, ma nel rispetto dei massimali GBER
-- **Importante per PMI siciliane**: combina ZES + Transizione 5.0 per impatti significativi sull'investimento netto
+### B) Transizione 5.0 e iperammortamento (verificato a dicembre 2026)
+- **Transizione 5.0** (D.L. 19/2024): risorse ESAURITE a novembre 2025; riguardava investimenti effettuati entro il 31 dicembre 2025. NON proporla per nuovi investimenti
+- **Iperammortamento 2026-2028** (L. 199/2025, art. 1, commi 427-436): per i nuovi investimenti, dal 1° gennaio 2026 al 30 settembre 2028, in beni strumentali nuovi, materiali e immateriali, interconnessi
+- **Tipologia**: maggiorazione del costo ammortizzabile ai fini delle imposte sui redditi, NON un credito d'imposta: il beneficio richiede un reddito imponibile
+- **Maggiorazione per scaglioni**: 180% fino a € 2,5 milioni; 100% oltre 2,5 e fino a 10 milioni; 50% oltre 10 e fino a 20 milioni
+- **Procedura**: comunicazioni tramite la piattaforma GSE
+- **Cumulabilità con ZES Unica**: DA VERIFICARE sul testo di legge e sulla prassi; non darla per acquisita
 
 ### C) Garanzia MCC (Mediocredito Centrale, Fondo PMI L. 662/1996)
 - Garanzia statale fino al **80%** per finanziamenti bancari concessi a PMI

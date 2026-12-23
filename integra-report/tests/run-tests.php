@@ -301,6 +301,12 @@ check('fascicolo di audit: checklist, controlli, tracciabilità e solo citazioni
 preg_match_all('/w:anchor="([^"]+)"/', $xmlA, $a);
 preg_match_all('/w:name="([^"]+)"/', $xmlA, $b);
 check('fascicolo di audit: ogni collegamento interno ha la sua voce di tracciabilità', !array_diff(array_unique($a[1]), $b[1]) && count($a[1]) > 50);
+$src = file_get_contents(IR_DIR . 'includes/class-ir-calculator.php') . file_get_contents(IR_DIR . 'includes/class-ir-tables.php');
+check('DSCR: flusso operativo = approccio 2 CNDCEC, budget di tesoreria = approccio 1', str_contains($src, 'flusso operativo (approccio 2 CNDCEC)') && str_contains($src, 'budget di tesoreria (approccio 1 CNDCEC)') && !str_contains($src, 'Approccio 1 CNDCEC'));
+$norm = IR_Context::norm_reference();
+check('quadro normativo: niente deduzioni IRAP superate, Transizione 5.0 chiusa, iperammortamento presente', !str_contains($norm, '7.500') && !str_contains($norm, '13.500') && str_contains($norm, 'risorse ESAURITE') && str_contains($norm, 'Iperammortamento 2026-2028'));
+$prem = json_encode($model['premessa'], JSON_UNESCAPED_UNICODE);
+check('premessa: informativa sull\'uso dell\'intelligenza artificiale (art. 13 L. 132/2025)', str_contains($prem, '23 settembre 2025, n. 132') && str_contains($prem, 'per leggere i documenti'));
 check('quadro normativo di lavoro privo di istruzioni operative e disclaimer', !str_contains(IR_Context::norm_reference(), 'DISCLAIMER') && !str_contains(IR_Context::norm_reference(), 'Quando produci') && str_contains(IR_Context::norm_reference(), 'ZES UNICA'));
 $dims = IR_Context::dimension_refs($calc);
 check('dati dimensionali (ricavi, attivo, patrimonio netto) disponibili per ogni capitolo', in_array('K:RICAVI@2024', $dims, true) && in_array('V:SP_TOT_ATT@2024', $dims, true) && in_array('K:PN@2024', $dims, true));

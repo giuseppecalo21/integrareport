@@ -425,9 +425,12 @@ final class IR_Document
         }
         $checkup = !empty($finDef['checkup']);
         $dbDates = [];
+        $hasDocs = false;
         foreach ($state['files'] as $f) {
             if (IR_Openapi::is_db_slot($f['slot'] ?? '')) {
                 $dbDates[] = IR_Format::date_it((int) ($f['uploaded_at'] ?? 0));
+            } else {
+                $hasDocs = true;
             }
         }
         if ($checkup) {
@@ -452,6 +455,11 @@ final class IR_Document
             self::p($checkup
                 ? "Ogni dato numerico è stato tratto dalle fonti indicate, con registrazione della fonte e della voce di riferimento; ogni indicatore è stato calcolato con formula esplicita, senza stime né arrotondamenti intermedi. I valori riclassificati dalla banca dati sono stati ricondotti alle voci dello schema civilistico e sottoposti a controlli di quadratura. Il dettaglio di formule, fonti e controlli è conservato nel fascicolo di lavoro dello studio."
                 : "Ogni dato numerico è stato tratto dai documenti esaminati, con registrazione del documento, della pagina e del passaggio di riferimento; ogni indicatore è stato calcolato con formula esplicita, senza stime né arrotondamenti intermedi. I valori dei prospetti contabili sono quelli degli schemi ufficiali di bilancio; per gli esercizi i cui saldi sono stati riesposti nel bilancio successivo sono stati utilizzati i saldi riesposti. Gli schemi riclassificati sono stati sottoposti a controlli di quadratura con i totali di bilancio. Il dettaglio di formule, fonti e controlli è conservato nel fascicolo di lavoro dello studio."),
+            // informativa al cliente: art. 13 L. 132/2025
+            ['type' => 'h2', 'inline' => [['t' => 'text', 'v' => 'Uso dell\'intelligenza artificiale']]],
+            self::p('Ai sensi dell\'art. 13 della Legge 23 settembre 2025, n. 132, si informa che per la redazione del report è stato utilizzato un sistema di intelligenza artificiale generativa, con funzione strumentale e di supporto: '
+                . ($hasDocs ? 'per leggere i documenti e rilevarne i dati, e per predisporre i testi di commento.' : 'per predisporre i testi di commento.')
+                . ' Gli indicatori non sono calcolati dall\'intelligenza artificiale, ma con le formule indicate in questo documento. I dati utilizzati sono stati approvati dal consulente, a cui restano affidati la valutazione professionale e la responsabilità del contenuto.'),
             ['type' => 'h2', 'inline' => [['t' => 'text', 'v' => 'Limitazioni']]],
             self::p("Per ogni indicatore o sezione che non è stato possibile sviluppare per assenza o incompletezza di documentazione è riportata la dicitura \"Dato non valutabile per assenza di documentazione specifica\" oppure \"non valutabile\". Nessun dato è stato inventato, stimato per analogia o desunto in via presuntiva."),
             self::p('Il presente report ha valore esclusivamente consulenziale e gestionale. Non costituisce certificazione di bilancio, revisione legale dei conti, parere legale o fiscale vincolante. Le valutazioni espresse sono frutto di analisi tecnica condotta in buona fede sulla base delle informazioni disponibili alla data di emissione.'),
