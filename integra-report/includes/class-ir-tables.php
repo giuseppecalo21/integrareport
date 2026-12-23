@@ -20,6 +20,7 @@ final class IR_Tables
     {
         $this->state = $state;
         $this->calc = $calc;
+        IR_Params::pin($calc['params'] ?? null);
         $this->nodes = $calc['nodes'];
         $this->data = $calc['data'];
     }
@@ -531,7 +532,7 @@ final class IR_Tables
             $rows[] = ['label' => 'Segnali di allarme CCII attivi', 'cells' => [$this->cell_node('CCII_SEGNALI@tot'), $this->cell_text(($this->nodes['CCII_SEGNALI@tot']['value'] ?? 0) > 0 ? '−1 classe' : 'nessun effetto')]];
         }
         $rows[] = ['label' => 'Rating interno sintetico', 'cells' => [$this->cell_text(''), $this->cell_node("RATING@$p")], 'total' => true];
-        return ['title' => 'Assegnazione del rating interno (esercizio ' . $p . ')', 'columns' => ['Indicatore', 'Valore', 'Classe'], 'rows' => $rows, 'notes' => [IR_Params::get()['rating']['fonte']]];
+        return ['title' => 'Assegnazione del rating interno (esercizio ' . $p . ')', 'columns' => ['Indicatore', 'Valore', 'Classe'], 'rows' => $rows, 'notes' => array_values(array_filter([IR_Params::get()['rating']['fonte'], $this->nodes["RATING@$p"]['note'] ?? '']))];
     }
 
     /** Tabelle disponibili per una sezione. */

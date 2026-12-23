@@ -13,16 +13,42 @@ if (!defined('ABSPATH')) {
     exit;
 }
 
+/** Il lavoro è stato sostituito da uno più recente: il processo vecchio si ferma senza salvare. */
+final class IR_Job_Superseded extends RuntimeException
+{
+}
+
 final class IR_Jobs
 {
     /** Secondi senza segnale di vita oltre i quali un lavoro "in corso" è considerato fermo. */
     public const STALE = 300;
 
-    public static function start(int $id, string $type, array $items, bool $fresh = false): array
+    /** Token del lavoro eseguito da questo processo. */
+    private static ?string $token = null;
+
+    /** Il lavoro salvato è ancora quello di questo processo? */
+    private static function owns(int $id, string $token): bool
+    {
+        return hash_equals($token, (string) (IR_Store::job($id)['token'] ?? ''));
+    }
+
+    /** Da chiamare subito prima di salvare un risultato. */
+    private static function guard(int $id): void
+    {
+        if (self::$token !== null && !self::owns($id, self::$token)) {
+            throw new IR_Job_Superseded('Lavoro sostituito da uno più recente.');
+        }
+    }
+
+    /** $before viene eseguita solo se il lavoro può partire (es. per azzerare il report da riscrivere). */
+    public static function start(int $id, string $type, array $items, bool $fresh = false, ?callable $before = null): array
     {
         $job = IR_Store::job($id);
         if ($job && in_array($job['status'], ['queued', 'running'], true) && (time() - (int) ($job['heartbeat'] ?? $job['created'])) < 2 * self::STALE) {
             throw new RuntimeException('È già in corso un\'elaborazione per questo report.');
+        }
+        if ($before) {
+            $before();
         }
         $job = [
             'type' => $type,
@@ -96,9 +122,10 @@ final class IR_Jobs
 
         // segnale di vita durante lo streaming: senza, una singola chiamata lunga farebbe sembrare
         // fermo un lavoro attivo. Non sovrascrive mai uno stato diverso da "running" (es. annullato).
-        IR_Claude::$onTick = static function () use ($id, $lock) {
+        self::$token = $token;
+        IR_Claude::$onTick = static function () use ($id, $lock, $token) {
             $fresh = IR_Store::job($id);
-            if ($fresh && ($fresh['status'] ?? '') === 'running') {
+            if ($fresh && ($fresh['status'] ?? '') === 'running' && hash_equals((string) $fresh['token'], $token)) {
                 $fresh['heartbeat'] = time();
                 IR_Store::save_job($id, $fresh);
                 update_option($lock, time(), false);
@@ -120,11 +147,19 @@ final class IR_Jobs
                     foreach ($usage as $k => $v) {
                         $job['usage'][$k] = ($job['usage'][$k] ?? 0) + $v;
                     }
+                } catch (IR_Job_Superseded $e) {
+                    return self::public_job($job);
                 } catch (Throwable $e) {
+                    if (!self::owns($id, $token)) {
+                        return self::public_job($job);
+                    }
                     $job['errors'][$item] = $e->getMessage();
                     self::mark_error($id, $job['type'], $item, $e->getMessage());
                 }
                 $fresh = IR_Store::job($id);
+                if ($fresh && !hash_equals((string) $fresh['token'], $token)) {
+                    return self::public_job($job);
+                }
                 if ($fresh && ($fresh['status'] ?? '') === 'cancelled') {
                     $job['status'] = 'cancelled';
                     break;
@@ -144,10 +179,14 @@ final class IR_Jobs
             }
         } finally {
             IR_Claude::$onTick = null;
-            $job['current'] = null;
-            $job['finished'] = time();
-            IR_Store::save_job($id, $job);
-            delete_option($lock);
+            self::$token = null;
+            // un processo annullato e sostituito non tocca né lo stato né il blocco del lavoro nuovo
+            if (self::owns($id, $token)) {
+                $job['current'] = null;
+                $job['finished'] = time();
+                IR_Store::save_job($id, $job);
+                delete_option($lock);
+            }
         }
         return self::public_job($job);
     }
@@ -160,6 +199,7 @@ final class IR_Jobs
             return [];
         }
         $res = IR_Extractor::extract_file($id, $state, $file, $fresh);
+        self::guard($id);
         IR_Store::mutate($id, function ($s) use ($file_id, $res) {
             // sostituisce i risultati precedenti dello stesso file
             $s['extraction']['candidates'] = array_values(array_filter($s['extraction']['candidates'], fn($c) => $c['file_id'] !== $file_id));
@@ -192,6 +232,7 @@ final class IR_Jobs
         }
         if ($sid === 'CTX') {
             $ctx = IR_Context::generate($state, $state['kpi']);
+            self::guard($id);
             IR_Store::mutate($id, function ($s) use ($ctx) {
                 $s['report']['context'] = $ctx;
                 return $s;
@@ -204,14 +245,16 @@ final class IR_Jobs
             $sec = IR_Catalog::sections()[$sid];
             $tables = (new IR_Tables($state, $state['kpi']))->for_section($sid);
             if ($sec['kind'] === 'analitica' && !$tables && $sid !== 'S22') {
-                IR_Store::mutate($id, function ($s) use ($sid) {
-                    $s['report']['sections'][$sid] = ['status' => 'skipped', 'reason' => 'nessun indicatore calcolabile con i documenti forniti', 'at' => time()];
+                $sig = IR_Writer::signature($state, $state['kpi'], $sid);
+                IR_Store::mutate($id, function ($s) use ($sid, $sig) {
+                    $s['report']['sections'][$sid] = ['status' => 'skipped', 'sig' => $sig, 'reason' => 'nessun indicatore calcolabile con i documenti forniti', 'at' => time()];
                     return $s;
                 });
                 return [];
             }
         }
         $res = IR_Writer::write_section($id, $state, $state['kpi'], $sid);
+        self::guard($id);
         IR_Store::mutate($id, function ($s) use ($sid, $res) {
             $s['report']['sections'][$sid] = $res;
             IR_Claude::log_spend($s, 'write', $res['model'], $res['usage']);

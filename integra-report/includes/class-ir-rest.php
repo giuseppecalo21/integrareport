@@ -341,12 +341,15 @@ final class IR_Rest
             }
         } else {
             array_unshift($items, 'CTX'); // scheda di inquadramento, condivisa da tutti i capitoli
-            IR_Store::mutate($id, function ($s) {
-                $s['report'] = ['sections' => [], 'started_at' => time()];
-                return $s;
-            });
+            // il report precedente si azzera solo se la nuova stesura può davvero partire
+            $reset = static function () use ($id) {
+                IR_Store::mutate($id, static function ($s) {
+                    $s['report'] = ['sections' => [], 'started_at' => time()];
+                    return $s;
+                });
+            };
         }
-        return ['job' => IR_Jobs::start($id, 'write', $items)];
+        return ['job' => IR_Jobs::start($id, 'write', $items, false, $reset ?? null)];
     }
 
     public static function run_inline(WP_REST_Request $req): array
@@ -471,7 +474,8 @@ final class IR_Rest
             if (!empty($s['report']['generated_at'])) {
                 $s['report']['stale'] = true;
             }
-            IR_Store::log($s, "Intervento \"{$type}\" sul dato {$key}" . (!empty($ov['note']) ? ': ' . $ov['note'] : ''));
+            $val = isset($ov['value']) ? ' (nuovo valore ' . IR_Format::num($ov['value'], 2) . ')' : (isset($ov['candidate']) ? " (fonte scelta {$ov['candidate']})" : '');
+            IR_Store::log($s, "Intervento \"{$type}\" sul dato {$key}{$val}" . (!empty($ov['note']) ? ': ' . $ov['note'] : ''));
             return $s;
         });
         return self::payload($id, $state);
@@ -506,17 +510,39 @@ final class IR_Rest
     public static function approve(WP_REST_Request $req): array
     {
         $id = self::id($req);
-        $state = IR_Store::mutate($id, function ($s) {
+        $note = trim(sanitize_textarea_field((string) (($req->get_json_params() ?: [])['note'] ?? '')));
+        $state = IR_Store::mutate($id, function ($s) use ($note) {
             if (!$s['kpi']) {
                 throw new RuntimeException('Calcola i KPI prima di approvarli.');
             }
+            // quadrature non superate e dati da verificare: si può procedere solo motivando la scelta
+            $reserve = self::approval_issues($s);
+            if ($reserve && mb_strlen($note) < 15) {
+                throw new RuntimeException('Il cruscotto contiene ' . implode(' e ', $reserve) . ': per approvarlo comunque serve una motivazione scritta (almeno 15 caratteri), che resta nel fascicolo di audit.');
+            }
             $s['kpi']['approved_at'] = time();
             $s['kpi']['approved_by'] = self::user();
+            $s['kpi']['approved_reserve'] = $reserve ? ['issues' => $reserve, 'note' => $note] : null;
             $s['step'] = 5;
-            IR_Store::log($s, 'Cruscotto KPI approvato.');
+            IR_Store::log($s, $reserve ? 'Cruscotto KPI approvato con riserva (' . implode(' e ', $reserve) . '): ' . $note : 'Cruscotto KPI approvato.');
             return $s;
         });
         return self::payload($id, $state);
+    }
+
+    /** Motivi per cui il cruscotto si può approvare solo con riserva. */
+    public static function approval_issues(array $s): array
+    {
+        $out = [];
+        $failed = count(array_filter($s['kpi']['checks'] ?? [], static fn($c) => $c['ok'] === false));
+        if ($failed) {
+            $out[] = $failed === 1 ? 'un controllo di quadratura non superato' : "{$failed} controlli di quadratura non superati";
+        }
+        $verify = (int) IR_Dataset::summary(IR_Dataset::resolve($s))['da_verificare'];
+        if ($verify) {
+            $out[] = $verify === 1 ? 'un dato ancora da verificare' : "{$verify} dati ancora da verificare";
+        }
+        return $out;
     }
 
     /** Modello del documento + nodi e dati per il pannello di tracciabilità. */
@@ -530,7 +556,6 @@ final class IR_Rest
         }
         return [
             'model' => $state['report'] ? IR_Document::build($state) : null,
-            'stale' => !empty($state['report']['stale']),
             'nodes' => $state['kpi']['nodes'] ?? [],
             'checks' => $state['kpi']['checks'] ?? [],
             'periods' => $state['kpi']['periods'] ?? [],

@@ -337,11 +337,63 @@ final class IR_Document
         return IR_Catalog::documents()[$file['slot']]['name'] ?? 'Documento aziendale';
     }
 
+    /** Dicitura dei documenti non ancora consegnabili (copertina, intestazione). */
+    public const DRAFT = 'BOZZA — NON DEFINITIVA';
+
+    /**
+     * Capitoli scritti su dati che nel frattempo sono cambiati. Ogni capitolo conserva l'impronta
+     * dei valori con cui è stato scritto; per i report precedenti alla 1.6 vale il vecchio avviso unico.
+     * @return array<int, array{id:string, title:string}>
+     */
+    public static function outdated(array $state): array
+    {
+        if (empty($state['kpi'])) {
+            return [];
+        }
+        $catalog = IR_Catalog::sections();
+        $out = [];
+        foreach (array_merge(['S0'], array_keys($catalog)) as $sid) {
+            $sec = $state['report']['sections'][$sid] ?? null;
+            if (!$sec || !in_array($sec['status'] ?? '', ['ok', 'skipped'], true) || ($sid !== 'S0' && !in_array($sid, $state['sections_selected'], true))) {
+                continue;
+            }
+            $old = isset($sec['sig']) ? $sec['sig'] !== IR_Writer::signature($state, $state['kpi'], $sid) : !empty($state['report']['stale']);
+            if ($old) {
+                $out[] = ['id' => $sid, 'title' => $sid === 'S0' ? 'Sommario esecutivo' : "§{$catalog[$sid]['n']} {$catalog[$sid]['title']}"];
+            }
+        }
+        return $out;
+    }
+
+    /**
+     * Motivi per cui il documento non è consegnabile: finché ce n'è almeno uno, PDF e Word per il
+     * cliente escono contrassegnati come bozza.
+     * @return string[]
+     */
+    public static function issues(array $state): array
+    {
+        $out = [];
+        if (empty($state['kpi'])) {
+            $out[] = 'dati o parametri sono cambiati: gli indicatori vanno ricalcolati e approvati di nuovo';
+        } elseif (empty($state['kpi']['approved_at'])) {
+            $out[] = 'il cruscotto degli indicatori non è stato approvato dopo l\'ultimo calcolo';
+        }
+        if ($n = count(self::pending($state))) {
+            $out[] = $n === 1 ? 'manca un capitolo previsto' : "mancano {$n} capitoli previsti";
+        }
+        if ($n = count(self::outdated($state))) {
+            $out[] = $n === 1 ? 'un capitolo è stato scritto su dati poi modificati' : "{$n} capitoli sono stati scritti su dati poi modificati";
+        }
+        return $out;
+    }
+
     /** Modello completo del report. */
     public static function build(array $state): array
     {
         $profile = $state['profile'];
         $calc = $state['kpi'] ?? ['nodes' => [], 'data' => [], 'checks' => [], 'periods' => ['annual' => []]];
+        IR_Params::pin($calc['params'] ?? null); // soglie e parametri del calcolo approvato, non quelli correnti
+        $issues = self::issues($state);
         $report = $state['report'] ?? ['sections' => []];
         $catalog = IR_Catalog::sections();
         $finDef = IR_Catalog::finalita()[$profile['finalita']] ?? null;
@@ -406,6 +458,8 @@ final class IR_Document
             'data' => $date,
             'periodo' => $periodTxt,
             'finalita' => $coverFin,
+            'bozza' => (bool) $issues,
+            'bozza_motivi' => $issues,
             'finalita_dichiarata' => $finTxt,
             'perimetro_parziale' => (bool) ($missing && $present),
             'sottotitolo' => !empty($finDef['checkup']) ? 'Check-up Economico-Finanziario' : 'Analisi Economico-Finanziaria e Strategica',
@@ -439,18 +493,23 @@ final class IR_Document
             $premessa[] = ['type' => 'h2', 'inline' => [['t' => 'text', 'v' => 'Approfondimenti possibili']]];
             $premessa[] = self::p('Con la documentazione interna dell\'impresa l\'analisi può essere estesa a: andamento dei rapporti bancari (Centrale Rischi), indicatori della crisi d\'impresa previsti dal Codice della crisi, sostenibilità prospettica del debito (DSCR), gestione del circolante su scadenziari di clienti e fornitori, situazione economica dell\'esercizio in corso e adeguatezza degli assetti organizzativi.');
         }
+        $scope = array_diff($present, ['S0']) ?: $state['sections_selected'];
+        $has = static fn(string ...$s): bool => (bool) array_intersect($s, $scope);
+        $altman = $has('S7') || ($has('S21') && isset($calc['nodes']['RATING_ZSCORE_Z1@' . ($calc['periods']['last'] ?? '')]));
+        $reserve = $calc['approved_reserve'] ?? null;
         $premessa = array_merge($premessa, [
             self::p($checkup ? "Le fonti utilizzate sono riportate nella sezione \"Documentazione esaminata e perimetro dell'analisi\"." : "L'analisi è stata condotta sulla base della documentazione fornita dalla committente e delle informazioni rese disponibili durante l'attività consulenziale. L'elenco dei documenti esaminati è riportato nella sezione \"Documentazione esaminata e perimetro dell'analisi\"."),
             ['type' => 'h2', 'inline' => [['t' => 'text', 'v' => 'Metodologia applicata']]],
             self::p("L'analisi si articola in sezioni modulari, ciascuna sviluppata solo qualora la documentazione necessaria fosse disponibile e di qualità adeguata. Le formule e i criteri di calcolo applicati seguono:"),
-            self::ul([
+            self::ul(array_values(array_filter([
                 'gli schemi di bilancio civilistico italiani (artt. 2424 e 2425 del Codice Civile);',
-                "i principi contabili nazionali emanati dall'OIC, con particolare riferimento all'OIC 12 (composizione e schemi del bilancio) e all'OIC 10 (rendiconto finanziario);",
-                "gli indicatori della crisi d'impresa previsti dal Codice della Crisi d'Impresa e dell'Insolvenza (D.Lgs. 14/2019 e successive modificazioni), con riferimento agli artt. 3 e 25-novies;",
-                "la metodologia Altman per lo Z-Score di previsione dell'insolvenza, nelle versioni per società non quotate (Z' per imprese manifatturiere, Z'' per imprese di servizi e commercio);",
-                'le linee guida CNDCEC per il calcolo del DSCR a 12 mesi prospettico;',
-                'la normativa specifica per la Regione Siciliana in materia di agevolazioni (ZES Unica, IRFIS, leggi regionali vigenti).',
-            ]),
+                "i principi contabili nazionali emanati dall'OIC, con particolare riferimento all'OIC 12 (composizione e schemi del bilancio)" . ($has('S6') ? " e all'OIC 10 (rendiconto finanziario)" : '') . ';',
+                !$has('S12', 'S18') ? '' : "gli indicatori della crisi d'impresa previsti dal Codice della Crisi d'Impresa e dell'Insolvenza (D.Lgs. 14/2019 e successive modificazioni), con riferimento agli artt. 3 e 25-novies;",
+                !$altman ? '' : "la metodologia Altman per lo Z-Score di previsione dell'insolvenza, nelle versioni per società non quotate (Z' per imprese manifatturiere, Z'' per imprese di servizi e commercio);",
+                !$has('S12', 'S13', 'S14') ? '' : 'le linee guida CNDCEC per il calcolo del DSCR a 12 mesi prospettico;',
+                !$has('S17', 'S20') ? '' : 'la normativa specifica per la Regione Siciliana in materia di agevolazioni (ZES Unica, IRFIS, leggi regionali vigenti);',
+                'soglie di valutazione e parametri di confronto orientativi, definiti dal modello di analisi: non sono limiti di legge né statistiche ufficiali di settore, salvo dove indicato.',
+            ]))),
             ['type' => 'h2', 'inline' => [['t' => 'text', 'v' => 'Tracciabilità dei dati e dei calcoli']]],
             self::p($checkup
                 ? "Ogni dato numerico è stato tratto dalle fonti indicate, con registrazione della fonte e della voce di riferimento; ogni indicatore è stato calcolato con formula esplicita, senza stime né arrotondamenti intermedi. I valori riclassificati dalla banca dati sono stati ricondotti alle voci dello schema civilistico e sottoposti a controlli di quadratura. Il dettaglio di formule, fonti e controlli è conservato nel fascicolo di lavoro dello studio."
@@ -462,6 +521,7 @@ final class IR_Document
                 . ' Gli indicatori non sono calcolati dall\'intelligenza artificiale, ma con le formule indicate in questo documento. I dati utilizzati sono stati approvati dal consulente, a cui restano affidati la valutazione professionale e la responsabilità del contenuto.'),
             ['type' => 'h2', 'inline' => [['t' => 'text', 'v' => 'Limitazioni']]],
             self::p("Per ogni indicatore o sezione che non è stato possibile sviluppare per assenza o incompletezza di documentazione è riportata la dicitura \"Dato non valutabile per assenza di documentazione specifica\" oppure \"non valutabile\". Nessun dato è stato inventato, stimato per analogia o desunto in via presuntiva."),
+            ...($reserve ? [self::p('Una parte dei valori è stata utilizzata con riserva, in presenza di ' . implode(' e ', $reserve['issues']) . ': le conclusioni che ne dipendono vanno considerate provvisorie fino alla verifica sui documenti ufficiali.')] : []),
             self::p('Il presente report ha valore esclusivamente consulenziale e gestionale. Non costituisce certificazione di bilancio, revisione legale dei conti, parere legale o fiscale vincolante. Le valutazioni espresse sono frutto di analisi tecnica condotta in buona fede sulla base delle informazioni disponibili alla data di emissione.'),
         ]);
 
@@ -473,8 +533,9 @@ final class IR_Document
             'documentazione' => self::documentazione($state, $sections, $missing),
             'appendice' => self::appendice_contabile($state),
             'pending' => self::pending($state),
+            'outdated' => self::outdated($state),
             'checklist' => self::checklist($state, $sections),
-            'fonti' => self::fonti(),
+            'fonti' => self::fonti($has, $altman),
             'disclaimer' => self::disclaimer($state),
             'appendices' => self::appendices($state, $sections),
         ];
@@ -512,8 +573,10 @@ final class IR_Document
             $out[] = ['label' => 'EBITDA margin', 'value' => IR_Format::num($m, 1) . '%', 'note' => "Esercizio {$last}"];
         }
         $scale = IR_Params::get()['rating']['scala'] ?? [];
-        if (($rt = $v('RATING', $last)) !== null && isset($scale[(int) round($rt)])) {
-            $out[] = ['label' => 'Rating interno', 'value' => (string) $scale[(int) round($rt)], 'note' => 'Scala da AAA a D · esercizio ' . $last];
+        // con meno di tre indicatori la lettera in copertina darebbe un'impressione di completezza che non ha
+        $cov = count(array_filter($calc['nodes'], static fn($n) => str_starts_with((string) ($n['key'] ?? ''), 'RATING_') && (string) $n['period'] === (string) $last));
+        if (($rt = $v('RATING', $last)) !== null && $cov >= 3 && isset($scale[(int) round($rt)])) {
+            $out[] = ['label' => 'Rating interno', 'value' => (string) $scale[(int) round($rt)], 'note' => "Da AAA a D, su {$cov} indicatori. Non è un rating bancario"];
         } elseif (($u = $v('UTILE', $last)) !== null) {
             $out[] = ['label' => 'Utile netto', 'value' => $eur($u), 'note' => "Esercizio {$last}"];
         }
@@ -766,6 +829,12 @@ final class IR_Document
         $b[] = ['type' => 'h2', 'inline' => [['t' => 'text', 'v' => 'Analisi non effettuate']]];
         $b[] = $not ? self::ul($not) : self::p('Nessuna.');
 
+        if ($issues = self::issues($state)) {
+            $b[] = ['type' => 'h2', 'inline' => [['t' => 'text', 'v' => 'Documento in bozza']]];
+            $b[] = self::p('PDF e Word per il cliente escono contrassegnati come bozza per questi motivi:');
+            $b[] = self::ul($issues);
+        }
+
         $pending = self::pending($state);
         if ($pending) {
             $b[] = ['type' => 'h2', 'inline' => [['t' => 'text', 'v' => 'Capitoli non generati (documento incompleto)']]];
@@ -799,33 +868,37 @@ final class IR_Document
             $b[] = self::ul([
                 "Controlli di quadratura superati: {$ok}; non superati: {$ko}.",
                 "Dati inseriti o corretti manualmente dal consulente (con nota motivata): {$manual}.",
+                ...(!empty($kpi['approved_reserve']) ? ['Approvazione con riserva, in presenza di ' . implode(' e ', $kpi['approved_reserve']['issues']) . '. Motivazione: ' . $kpi['approved_reserve']['note']] : []),
                 'Cruscotto KPI approvato da ' . ($kpi['approved_by'] ?? 'n.d.') . (isset($kpi['approved_at']) ? ' il ' . IR_Format::date_it((int) $kpi['approved_at']) : '') . '.',
-                'Parametri del modello di calcolo: ' . IR_Params::get()['versione'] . '.',
+                'Parametri del modello di calcolo: ' . ($kpi['params_version'] ?? IR_Params::get()['versione']) . '.',
             ]);
         }
         return $b;
     }
 
-    private static function fonti(): array
+    /** Solo le fonti dei capitoli presenti nel documento. */
+    private static function fonti(callable $has, bool $altman): array
     {
         $L = static fn($label, $url) => self::link($label, $url);
-        return [
-            ['type' => 'h2', 'inline' => [['t' => 'text', 'v' => 'Normativa di riferimento']]],
-            self::ul([
+        $h = static fn(string $t) => ['type' => 'h2', 'inline' => [['t' => 'text', 'v' => $t]]];
+        $ul = static fn(array $items) => self::ul(array_values(array_filter($items)));
+        $metodi = array_filter([
+            $altman ? 'Altman E.I. (1968), "Financial Ratios, Discriminant Analysis and the Prediction of Corporate Bankruptcy", Journal of Finance, 23(4), 589-609.' : '',
+            $altman ? 'Altman E.I. (1983), "Corporate Financial Distress: A Complete Guide to Predicting, Avoiding, and Dealing with Bankruptcy", Wiley.' : '',
+            $has('S12', 'S13', 'S14') ? 'CNDCEC, documenti tecnici su indicatori della crisi e DSCR.' : '',
+        ]);
+        return array_merge([
+            $h('Normativa di riferimento'),
+            $ul([
                 $L('Codice Civile — artt. 2086, 2423-ter, 2424, 2425, 2435-bis, 2435-ter', 'https://www.normattiva.it/uri-res/N2Ls?urn:nir:stato:codice.civile'),
-                $L("Codice della Crisi d'Impresa e dell'Insolvenza — D.Lgs. 14/2019", 'https://www.normattiva.it/uri-res/N2Ls?urn:nir:stato:decreto.legislativo:2019-01-12;14'),
-                $L('TUIR — DPR 917/1986', 'https://www.normattiva.it/uri-res/N2Ls?urn:nir:stato:decreto.del.presidente.della.repubblica:1986-12-22;917'),
-                $L('D.Lgs. 446/1997 — IRAP', 'https://www.normattiva.it/uri-res/N2Ls?urn:nir:stato:decreto.legislativo:1997-12-15;446'),
+                !$has('S12', 'S13', 'S18') ? '' : $L("Codice della Crisi d'Impresa e dell'Insolvenza — D.Lgs. 14/2019", 'https://www.normattiva.it/uri-res/N2Ls?urn:nir:stato:decreto.legislativo:2019-01-12;14'),
+                !$has('S19') ? '' : $L('TUIR — DPR 917/1986', 'https://www.normattiva.it/uri-res/N2Ls?urn:nir:stato:decreto.del.presidente.della.repubblica:1986-12-22;917'),
+                !$has('S19') ? '' : $L('D.Lgs. 446/1997 — IRAP', 'https://www.normattiva.it/uri-res/N2Ls?urn:nir:stato:decreto.legislativo:1997-12-15;446'),
             ]),
-            ['type' => 'h2', 'inline' => [['t' => 'text', 'v' => 'Principi contabili']]],
-            self::ul([$L('OIC — Organismo Italiano di Contabilità', 'https://www.fondazioneoic.eu/'), 'OIC 10 — Rendiconto finanziario', "OIC 12 — Composizione e schemi del bilancio d'esercizio"]),
-            ['type' => 'h2', 'inline' => [['t' => 'text', 'v' => 'Metodologie applicate']]],
-            self::ul([
-                'Altman E.I. (1968), "Financial Ratios, Discriminant Analysis and the Prediction of Corporate Bankruptcy", Journal of Finance, 23(4), 589-609.',
-                'Altman E.I. (1983), "Corporate Financial Distress: A Complete Guide to Predicting, Avoiding, and Dealing with Bankruptcy", Wiley.',
-                'CNDCEC, documenti tecnici su indicatori della crisi e DSCR.',
-            ]),
-            ['type' => 'h2', 'inline' => [['t' => 'text', 'v' => 'Agevolazioni e finanza pubblica']]],
+            $h('Principi contabili'),
+            $ul([$L('OIC — Organismo Italiano di Contabilità', 'https://www.fondazioneoic.eu/'), $has('S6') ? 'OIC 10 — Rendiconto finanziario' : '', "OIC 12 — Composizione e schemi del bilancio d'esercizio"]),
+        ], $metodi ? [$h('Metodologie applicate'), self::ul(array_values($metodi))] : [], $has('S17', 'S20') ? [
+            $h('Agevolazioni e finanza pubblica'),
             self::ul([
                 $L('Agenzia delle Entrate — Credito d\'imposta ZES Unica', 'https://www.agenziaentrate.gov.it/portale/credito-d-imposta-per-investimenti-nella-zes-unica-2026'),
                 $L('IRFIS-FinSicilia', 'https://www.irfis.it/'),
@@ -833,20 +906,25 @@ final class IR_Document
                 $L('Invitalia', 'https://www.invitalia.it/'),
                 $L('Carta degli aiuti a finalità regionale 2022-2027', 'https://politichecoesione.governo.it/it/strategia-2021-2027/la-carta-degli-aiuti-di-stato-a-finalita-regionale/'),
             ]),
-            ['type' => 'h2', 'inline' => [['t' => 'text', 'v' => 'Banche dati e fonti istituzionali']]],
-            self::ul([
+        ] : [], [
+            $h('Banche dati e fonti istituzionali'),
+            $ul([
                 $L('Registro Imprese / Telemaco', 'https://www.registroimprese.it/'),
-                $L("Banca d'Italia — Centrale dei Rischi", 'https://www.bancaditalia.it/servizi-cittadino/servizi/accesso-cr'),
-                $L('ABI — Associazione Bancaria Italiana', 'https://www.abi.it/'),
+                !$has('S11', 'S12') ? '' : $L("Banca d'Italia — Centrale dei Rischi", 'https://www.bancaditalia.it/servizi-cittadino/servizi/accesso-cr'),
             ]),
-        ];
+        ]);
     }
 
     private static function disclaimer(array $state): array
     {
+        $docs = trim((string) ($state['interview']['text'] ?? '')) !== '' || (bool) array_filter($state['files'], static fn($f) => !IR_Openapi::is_db_slot($f['slot'] ?? ''));
         $b = [
-            self::p('Il presente report è stato redatto sulla base della documentazione fornita dalla committente e delle informazioni rese disponibili durante l\'attività consulenziale. Il consulente declina ogni responsabilità per eventuali inesattezze derivanti da:'),
-            self::ul(['documentazione fornita non veritiera o non aggiornata;', 'omissioni informative da parte della committente;', 'eventi posteriori alla data di emissione del documento.']),
+            self::p($docs || !$state['files']
+                ? 'Il presente report è stato redatto sulla base della documentazione fornita dalla committente e delle informazioni rese disponibili durante l\'attività consulenziale. Il consulente declina ogni responsabilità per eventuali inesattezze derivanti da:'
+                : 'Il presente report è stato redatto sui dati di una banca dati commerciale che elabora informazioni pubbliche del Registro delle Imprese, senza esaminare documenti interni dell\'impresa. In caso di differenza prevalgono il bilancio depositato e la visura. Il consulente declina ogni responsabilità per eventuali inesattezze derivanti da:'),
+            self::ul($docs || !$state['files']
+                ? ['documentazione fornita non veritiera o non aggiornata;', 'omissioni informative da parte della committente;', 'eventi posteriori alla data di emissione del documento.']
+                : ['dati della banca dati errati, incompleti o non aggiornati;', 'riclassificazioni eseguite dalla banca dati;', 'eventi posteriori alla data del bilancio o alla data di emissione del documento.']),
             self::p('Il report ha valore esclusivamente consulenziale e gestionale. Non sostituisce:'),
             self::ul(['la revisione legale dei conti ex D.Lgs. 39/2010 e successive modificazioni;', 'la certificazione del bilancio;', 'il parere legale qualificato di un professionista abilitato (avvocato, dottore commercialista, esperto contabile);', 'il rating creditizio formale attribuibile da banche o agenzie di rating regolamentate.']),
         ];

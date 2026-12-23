@@ -132,7 +132,8 @@ REGOLE INDEROGABILI
 5. Strumenti agevolativi: in \"strumenti_preclusi\" e \"strumenti_accessibili\" indica solo categorie o strumenti presenti nell'elenco fornito, motivando in base alla qualifica. Non citare bandi che non compaiono nell'elenco.
 6. Rapporti di gruppo: se dal bilancio emergono debiti o crediti verso controllanti, controllate o collegate, o piani di rientro, spiega come vanno letti gli indici che ne risentono (giorni di pagamento, capitale circolante, posizione finanziaria netta), senza qualificare la natura dei rapporti oltre quanto documentato.
 7. Settore: descrivi le dinamiche fisiologiche di incasso, pagamento e marginalità dell'attività effettivamente svolta (codice ATECO e descrizione forniti) e valuta se il benchmark selezionato dal consulente è rappresentativo. Non indicare valori numerici di benchmark alternativi.
-8. Scrivi in italiano professionale, con frasi complete e concise, senza elenchi di etichette e senza formattazione Markdown.";
+8. Scrivi in italiano professionale, con frasi complete e concise, senza elenchi di etichette e senza formattazione Markdown.
+9. " . IR_Claude::DOC_RULE;
     }
 
     /** Genera la scheda di inquadramento. */

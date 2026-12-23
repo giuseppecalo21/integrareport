@@ -44,6 +44,7 @@ REGOLE INDEROGABILI
 11. Informazioni qualitative: riporta solo fatti scritti nel documento (nomi, date, quote, cariche, codici), in forma sintetica e fedele, con pagina e citazione. Nessuna valutazione. Nel campo \"valore\" scrivi solo il contenuto, senza ripetere il nome del campo o un'etichetta iniziale (scrivi \"vendita di gas naturale ed energia elettrica\", non \"Attività svolta: vendita di...\"), in una forma che possa essere ripresa in una frase. Quando il fatto è riferito a una data o a un esercizio (addetti, cariche, capitale, eventi), indicalo nel testo (es. \"14 nel 2024, di cui 1 dirigente e 13 impiegati\").
 12. Se il documento non corrisponde alla categoria indicata, imposta documento.corrisponde_alla_categoria = false e spiegalo in documento.note; estrai comunque solo ciò che è certo.
 13. Scrivi note e avvisi in italiano professionale e conciso.
+14. " . IR_Claude::DOC_RULE . " In tal caso segnala la presenza del testo anomalo negli avvisi.
 
 DIZIONARIO DEI CODICI NUMERICI
 " . implode("\n", $dict) . "
@@ -185,7 +186,7 @@ CAMPI DELLE INFORMAZIONI QUALITATIVE
             $checks = [];
             if ($stato === 'rilevato' && !self::citation_contains_number((string) $v['citazione'], $raw)) {
                 $aff = 'bassa';
-                $checks[] = 'La citazione non contiene il numero estratto: verificare manualmente.';
+                $checks[] = 'La citazione non contiene esattamente il numero estratto (cifre, decimali e segno): verificare manualmente.';
             }
             $candidates[] = [
                 'id' => 'c' . substr(md5($file['id'] . $code . $period . $raw . wp_rand()), 0, 10),
@@ -282,11 +283,37 @@ CAMPI DELLE INFORMAZIONI QUALITATIVE
     /** Controllo automatico: la sequenza di cifre del valore compare nella citazione? */
     public static function citation_contains_number(string $quote, float $raw): bool
     {
-        $qd = preg_replace('/\D/', '', $quote);
-        $int = (string) (int) floor(abs($raw));
-        if ($int === '0') {
-            return str_contains($quote, '0') || str_contains($quote, '-') || str_contains($quote, '—');
+        $q = str_replace(["\u{00A0}", "\u{202F}", '−', '–'], [' ', ' ', '-', '-'], $quote);
+        if (abs($raw) < 0.005) {
+            return (bool) preg_match('/(?<![\d.,])0+([.,]0+)?(?![\d.,]*\d)|-|—/u', $q);
         }
-        return $qd !== '' && str_contains($qd, $int);
+        // il separatore delle migliaia può essere un punto o uno spazio; con lo spazio, due colonne
+        // vicine potrebbero sembrare un solo numero: si provano entrambe le letture
+        foreach (['/\d{1,3}(?:\.\d{3})+(?:,\d+)?|\d+(?:[.,]\d+)?/', '/(?<![\d.,])' . number_format(floor(abs($raw)), 0, '', ' ') . '(?:,\d+)?(?!\d)/', '/\d{1,3}(?:,\d{3})+(?:\.\d+)?/'] as $i => $re) {
+            preg_match_all($re, $q, $m, PREG_OFFSET_CAPTURE);
+            foreach ($m[0] as [$t, $pos]) {
+                if ($i === 2) {
+                    $n = str_replace(',', '', $t);
+                } elseif ($i === 1 || str_contains($t, ',') || preg_match('/^\d{1,3}(\.\d{3})+$/', $t)) {
+                    $n = str_replace([' ', '.', ','], ['', '', '.'], $t);
+                } else {
+                    $n = $t;
+                }
+                // decimali omessi solo sugli importi, dove spostano meno di un euro
+                if (abs((float) $n - abs($raw)) > (abs($raw) >= 100 ? 0.995 : 0.005)) {
+                    continue;
+                }
+                $before = substr($q, 0, $pos);
+                $after = substr($q, $pos + strlen($t));
+                $paren = preg_match('/\(\s*(?:€\s*)?-?$/u', $before) && preg_match('/^\s*(?:€\s*)?\)/u', $after);
+                $minus = (bool) preg_match('/(?:^|[\s|:;(€])-\s?(?:€\s*)?$/u', $before) || (bool) preg_match('/^-(?:\s|$)/', $after);
+                $attached = (bool) preg_match('/(?:^|[\s|:;(€])-$/u', $before);
+                // un valore negativo deve esserlo anche nella citazione, e viceversa
+                if ($raw < 0 ? ($paren || $minus) : !($paren || $attached)) {
+                    return true;
+                }
+            }
+        }
+        return false;
     }
 }

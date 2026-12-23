@@ -7,7 +7,7 @@ L'obiettivo principale è l'**affidabilità**: ogni numero del report deve esser
 ## Come garantisce l'affidabilità
 
 1. **L'AI non esegue calcoli.** Claude legge ogni documento ed estrae i singoli valori (es. "C.II.1 Crediti verso clienti 2024") indicando **pagina del PDF e citazione testuale**. Se un valore si otterrebbe solo con un calcolo, non lo riporta.
-2. **Controllo automatico delle citazioni.** Se la citazione non contiene il numero estratto, il dato viene marcato "affidabilità bassa" e va verificato.
+2. **Controllo automatico delle citazioni.** Se la citazione non contiene esattamente il numero estratto (cifre, decimali e segno), il dato viene marcato "affidabilità bassa" e va verificato.
 3. **Fonti incrociate.** Lo stesso dato letto da due documenti (es. il 2023 nel bilancio 2023 e come comparativo nel 2024) viene confrontato: se coincide risulta "confermato da 2 fonti". Se differisce, per le voci di bilancio valgono due regole contabili fisse, sempre tracciate e modificabili dal consulente: prevale il **bilancio più recente che riespone l'esercizio** (saldi comparativi riclassificati) e, a parità di bilancio, il **prospetto ufficiale** sulla Nota Integrativa. Negli altri casi è un **conflitto** che blocca il calcolo finché il consulente non sceglie.
    I numeri di Stato Patrimoniale, Conto Economico e Rendiconto si leggono solo dai prospetti ufficiali: dalla Relazione sulla gestione (documento **B7**) si traggono esclusivamente informazioni qualitative.
 4. **Calcoli deterministici in PHP** con le formule di `formule_kpi.md`. Ogni indicatore registra formula, valori in ingresso e fonte di ciascuno. Se manca anche un solo dato, l'indicatore è "non valutabile" ed elenca cosa manca: nessuna stima.
@@ -20,6 +20,10 @@ L'obiettivo principale è l'**affidabilità**: ogni numero del report deve esser
 10. **Contesto globale condiviso.** Prima della stesura una scheda di inquadramento (qualifica dimensionale ex Racc. 2003/361/CE compresa la regola sul controllo pubblico, rapporti di gruppo, specificità del settore) viene generata una volta e passata a tutti i capitoli insieme ai dati dimensionali certi (ricavi, totale attivo, patrimonio netto, addetti). La scheda orienta il testo e non modifica alcun numero; ciò che non è documentato resta "da verificare".
 11. **Grafici senza numeri nuovi.** I grafici disegnano solo indicatori già calcolati e tracciati: se un indicatore non è valutabile, il grafico non compare. Il fascicolo di audit resta senza grafici.
 12. **Uso dell'AI dichiarato.** La premessa di ogni report informa il cliente dell'uso dell'intelligenza artificiale (art. 13 L. 132/2025) e distingue i report da documenti da quelli da sola banca dati.
+13. **Nessun file definitivo se il report non è allineato.** Ogni capitolo conserva l'impronta dei valori con cui è stato scritto. Se dati, parametri o anagrafica cambiano, se manca un capitolo o se il cruscotto non è approvato, PDF e Word per il cliente escono con la scritta **Bozza** (copertina, intestazione, nome del file; nel PDF anche in filigrana) e il visualizzatore propone di riscrivere solo i capitoli interessati. Tabelle e grafici usano sempre le soglie del calcolo approvato, anche se le impostazioni cambiano dopo.
+14. **Approvazione con riserva.** Con quadrature non superate o dati ancora da verificare il cruscotto si approva solo scrivendo una motivazione: resta nel fascicolo di audit, e la premessa avvisa il cliente che una parte dei valori è provvisoria.
+15. **Dato mancante diverso da zero e da «nessuno».** Una scadenza non letta è segnalata tra i controlli; un'informazione che la banca dati non restituisce è «non disponibile», non «nessun protesto». Se PFN/EBITDA e DSCR non sono valutabili, il testo non deve esprimere giudizi sulla sostenibilità del debito: se lo fa compare un avviso.
+16. **I documenti non sono istruzioni.** Eventuali comandi contenuti nei documenti caricati vengono ignorati e segnalati.
 
 ## L'interfaccia
 
@@ -61,6 +65,8 @@ I file sono salvati in `wp-content/uploads/integra-report/{id}/` con nomi casual
 location ^~ /wp-content/uploads/integra-report/ { deny all; }
 ```
 
+La pagina **Impostazioni** del plugin prova ad aprire un file della cartella e avvisa se è raggiungibile dal web. L'archivio dei report è unico per tutti gli utenti autorizzati: un'installazione va usata da un solo studio.
+
 I documenti vengono inviati alle API di Anthropic per l'elaborazione: verifica che ciò sia coerente con gli accordi con i clienti e con la vostra informativa privacy.
 
 ### Elaborazione in background
@@ -88,7 +94,7 @@ La strada breve per quando non ci sono ancora documenti, ad esempio per presenta
 1. Nella home si scrive la partita IVA e si preme **Prepara il check-up**. Il plugin crea il report, consulta la banca dati (scheda A7 e, se attivo il servizio Risk, storico A8), compila l'anagrafica, imposta la finalità G e seleziona i capitoli possibili. Se la banca dati risponde in ritardo ricontrolla da solo per circa mezzo minuto, senza nuovi addebiti; una partita IVA errata viene respinta prima di qualunque consultazione.
 2. Al passo 4 un riquadro riassume esercizi, quadrature e capitoli. **Conferma i dati e scrivi il report** conferma in blocco le voci (con firma e nota), calcola gli indicatori, approva e avvia la stesura.
 
-Il percorso si ferma prima della stesura se una quadratura non torna o restano dati da verificare. Se la banca dati non ha bilanci, si ferma al passo 2 e chiede di caricarne uno. Per avere più esercizi va attivato «Storico di bilancio e rischi» nelle impostazioni.
+La conferma in blocco vale solo per gli esercizi con almeno quattro quadrature eseguite e tutte superate. Il percorso si ferma prima della stesura se una quadratura non torna o restano dati da verificare. Se la banca dati non ha bilanci, si ferma al passo 2 e chiede di caricarne uno. Per avere più esercizi va attivato «Storico di bilancio e rischi» nelle impostazioni.
 
 ## Banca dati delle imprese (Openapi)
 
@@ -125,7 +131,7 @@ Ogni report si apre con un **cruscotto di sintesi**: i numeri chiave dell'ultimo
 
 ## Parametri normativi
 
-Soglie, benchmark di settore, aliquote ZES, soglie CCII e tabella del rating sono raccolti in `includes/class-ir-params.php` (valori della skill, normativa aggiornata a **maggio 2026**). Si aggiornano senza toccare il codice da **Impostazioni › Parametri normativi** inserendo solo le chiavi da modificare in JSON. Ogni report riporta la versione dei parametri usata.
+Soglie, benchmark di settore, aliquote ZES, soglie CCII e tabella del rating sono parametri orientativi del modello, raccolti in `includes/class-ir-params.php` (valori della skill, normativa aggiornata a **maggio 2026**). Si aggiornano senza toccare il codice da **Impostazioni › Parametri normativi** inserendo solo le chiavi da modificare in JSON. Ogni report riporta la versione dei parametri usata.
 
 Prima di un report da consegnare, verificare in particolare: aliquote e coefficiente di riparto ZES Unica, soglie dell'art. 25-novies CCII, aliquota IRAP regionale.
 

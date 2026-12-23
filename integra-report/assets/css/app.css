@@ -634,6 +634,7 @@ mark.ir-badref { background: #ffcdd2; }
 .ir-cv-logo { max-height: 54px; max-width: 240px; object-fit: contain; }
 .ir-cv-studio { font-weight: 700; font-size: 18px; color: #706f6f; letter-spacing: .02em; }
 .ir-cv-conf { font-size: 11px; letter-spacing: .14em; text-transform: uppercase; color: #9a9a9a; }
+.ir-cv-draft { width: fit-content; align-self: flex-start; margin-bottom: 14px; padding: 5px 12px; border: 2px solid #dc3c3d; border-radius: 6px; color: #dc3c3d; font-weight: 700; letter-spacing: .06em; }
 .ir-cv-kicker { font-size: 13px; font-weight: 700; letter-spacing: .22em; color: #009fe3; margin-bottom: 26px; }
 .ir-cv-for { font-size: 12px; letter-spacing: .12em; text-transform: uppercase; color: #9a9a9a; margin-bottom: 6px; }
 .ir-cv-name { font-size: 40px; line-height: 1.12; font-weight: 700; color: #1b2747; max-width: 88%; }

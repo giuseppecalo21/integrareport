@@ -25,6 +25,7 @@ COME SCRIVERE
 - Sii esplicito sui limiti: se non è possibile stabilire quale valore sia corretto senza guardare il documento, dillo e indica esattamente cosa controllare (documento, pagina, tabella della Nota integrativa).
 
 REGOLE INDEROGABILI
+0. " . IR_Claude::DOC_RULE . "
 1. Basati SOLO sulle informazioni fornite (valori, documenti, pagine, citazioni, note dell'estrazione). Non inventare fatti, numeri, pagine o contenuti dei documenti.
 2. Non scrivere numeri che non siano già presenti nei dati forniti. Non eseguire stime.
 3. Riferimenti normativi e principi contabili: citali SOLO se sei certo che esistano e siano pertinenti (ad esempio art. 2423, 2423-ter, 2424, 2425, 2435-bis c.c.; principi OIC come OIC 10, OIC 12, OIC 29). Se non sei certo del riferimento preciso, parla genericamente di \"prassi professionale\" senza citare articoli o numeri. Non citare sentenze.

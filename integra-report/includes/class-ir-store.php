@@ -55,6 +55,28 @@ final class IR_Store
         return $dir;
     }
 
+    /**
+     * Verifica che i documenti non siano raggiungibili dal web: .htaccess vale solo su Apache.
+     * Restituisce true se un file di prova si apre senza accesso, false se è bloccato, null se la
+     * verifica non è riuscita.
+     */
+    public static function exposed(): ?bool
+    {
+        $token = wp_generate_password(24, false);
+        $name = 'prova-accesso-' . strtolower(wp_generate_password(10, false)) . '.txt';
+        $path = self::base_dir() . '/' . $name;
+        if (@file_put_contents($path, $token) === false) {
+            return null;
+        }
+        $up = wp_upload_dir(null, false);
+        $res = wp_remote_get(trailingslashit($up['baseurl']) . 'integra-report/' . $name, ['timeout' => 5, 'sslverify' => apply_filters('https_local_ssl_verify', false)]);
+        @unlink($path);
+        if (is_wp_error($res)) {
+            return null;
+        }
+        return str_contains((string) wp_remote_retrieve_body($res), $token);
+    }
+
     public static function report_dir(int $id): string
     {
         $dir = self::base_dir() . '/' . $id;
@@ -134,21 +156,51 @@ final class IR_Store
         }
     }
 
-    /** Aggiorna lo stato con una funzione, rileggendolo subito prima (riduce le sovrascritture concorrenti). */
+    /**
+     * Aggiorna lo stato con una funzione, rileggendolo subito prima. Lettura e scrittura avvengono
+     * sotto un blocco del database: due richieste contemporanee sullo stesso report si mettono in
+     * fila invece di sovrascriversi. Dove il blocco non esiste (es. SQLite) resta la sola rilettura.
+     */
     public static function mutate(int $id, callable $fn): array
     {
-        $state = self::load($id);
-        $state = $fn($state);
-        self::save($id, $state);
-        return $state;
+        $lock = self::db_lock($id);
+        try {
+            $state = self::load($id);
+            $state = $fn($state);
+            self::save($id, $state);
+            return $state;
+        } finally {
+            if ($lock !== null) {
+                self::db_query('SELECT RELEASE_LOCK(%s)', $lock);
+            }
+        }
+    }
+
+    private static function db_lock(int $id): ?string
+    {
+        $db = $GLOBALS['wpdb'] ?? null;
+        if (!is_object($db) || (defined('DB_ENGINE') && DB_ENGINE === 'sqlite')) {
+            return null;
+        }
+        $name = 'ir_' . md5((defined('DB_NAME') ? DB_NAME : '') . $db->prefix . $id);
+        return self::db_query('SELECT GET_LOCK(%s, 15)', $name) === '1' ? $name : null;
+    }
+
+    private static function db_query(string $sql, string $arg): ?string
+    {
+        $db = $GLOBALS['wpdb'];
+        $prev = $db->suppress_errors(true);
+        $r = $db->get_var($db->prepare($sql, $arg));
+        $db->suppress_errors($prev);
+        return $r === null ? null : (string) $r;
     }
 
     public static function log(array &$state, string $msg): void
     {
         $u = wp_get_current_user();
         $state['log'][] = ['at' => time(), 'user' => $u && $u->exists() ? $u->display_name : 'sistema', 'msg' => $msg];
-        if (count($state['log']) > 300) {
-            $state['log'] = array_slice($state['log'], -300);
+        if (count($state['log']) > 1500) {
+            $state['log'] = array_slice($state['log'], -1500);
         }
     }
 

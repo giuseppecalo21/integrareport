@@ -158,6 +158,12 @@ final class IR_Admin
             <?php settings_errors(); ?>
             <form method="post" action="options.php">
                 <?php settings_fields('ir_settings'); ?>
+                <?php $exposed = IR_Store::exposed(); ?>
+                <?php if ($exposed === true) : ?>
+                    <div class="notice notice-error inline"><p><strong>I documenti dei clienti sono raggiungibili dal web.</strong> Il server non applica il blocco della cartella <code>uploads/integra-report</code> (succede su Nginx). I nomi dei file sono casuali, ma la cartella va chiusa: chiedi al gestore dell'hosting di aggiungere <code>location ^~ /wp-content/uploads/integra-report/ { deny all; }</code>.</p></div>
+                <?php elseif ($exposed === null) : ?>
+                    <div class="notice notice-warning inline"><p>Non è stato possibile verificare se la cartella dei documenti è chiusa agli accessi dal web: controlla con il gestore dell'hosting (vedi README, «Sicurezza dei documenti»).</p></div>
+                <?php endif; ?>
                 <h2>Connessione ad Anthropic</h2>
                 <table class="form-table" role="presentation">
                     <tr><th scope="row"><label for="ir_api_key">Chiave API</label></th><td>

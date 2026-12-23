@@ -37,7 +37,14 @@ REGOLE SUI FATTI DOCUMENTATI (INFORMAZIONI QUALITATIVE)
 - Il segnaposto [[I:id]] inserisce il testo esattamente com'è: usalo solo per i fatti contrassegnati come \"identificativo\" (codice fiscale, partita IVA, REA, PEC, data di costituzione, denominazione).
 - Se per lo stesso elemento sono disponibili dati di anni diversi, usa il più recente e indica l'anno.
 
+POSIZIONE FINANZIARIA E SOSTENIBILITÀ DEL DEBITO (INDEROGABILE)
+- Posizione finanziaria netta (PFN): un valore positivo è indebitamento finanziario netto, cioè debiti finanziari superiori alla liquidità; un valore negativo è cassa netta, cioè liquidità superiore ai debiti finanziari. Attieniti alla \"lettura\" indicata accanto al valore e scrivi esplicitamente \"indebitamento netto\" o \"cassa netta\": mai presentare come favorevole una PFN positiva solo perché è positiva.
+- Non esprimere conclusioni sulla sostenibilità del debito, sulla capacità di rimborso o sull'assenza di tensioni finanziarie se PFN/EBITDA e DSCR non sono valutabili: dichiara che il giudizio non è possibile e quale documento servirebbe. Autonomia finanziaria, liquidità o utile, da soli, non bastano a sostenerlo.
+- Se una nota segnala finanziamenti dei soci esclusi, scadenze non rilevate o date non coerenti, riportala nel commento dell'indicatore interessato.
+- L'assenza di un'informazione non è un'informazione negativa: \"non disponibile\" non equivale a \"nessuno\" o a \"zero\".
+
 REGOLE SUI CONTENUTI
+- " . IR_Claude::DOC_RULE . "
 - Basati solo sui dati, sugli esiti e sui documenti forniti. Nessuna inferenza azzardata, nessun fatto non documentato, nessun benchmark non fornito.
 - Quando un indicatore è \"non valutabile\", dichiaralo e indica il motivo fornito.
 - Se i documenti allegati supportano un'affermazione qualitativa, formulala in modo fedele al documento: le citazioni vengono registrate automaticamente.
@@ -85,6 +92,7 @@ FORMATO DI USCITA
             }
             $val = $n['value'] === null ? 'NON VALUTABILE (' . ($n['nv_reason'] ?: implode('; ', $n['missing'])) . ')' : ($n['display'] ?? IR_Format::value($n['value'], $n['unit']));
             $ev = $n['eval'] ? " | esito: {$n['eval']['text']} | soglia: {$n['eval']['soglia']}" : '';
+            $ev .= $n['key'] === 'PFN' && $n['value'] !== null ? ' | lettura: ' . ($n['value'] > 0 ? 'indebitamento finanziario netto (debiti finanziari superiori alla liquidità)' : ($n['value'] < 0 ? 'cassa netta (liquidità superiore ai debiti finanziari)' : 'debiti finanziari pari alla liquidità')) : '';
             return "[[{$ref}]] = {$n['label']} — periodo " . IR_Format::period_label($n['period']) . " — valore {$val}{$ev}" . ($n['note'] ? " | nota: {$n['note']}" : '');
         }
         if (str_starts_with($ref, 'V:')) {
@@ -109,6 +117,84 @@ FORMATO DI USCITA
 
     private const KEY_SUMMARY = ['RICAVI', 'EBITDA', 'EBITDA_M', 'EBIT', 'UTILE', 'PFN', 'PFN_EBITDA', 'PN', 'AUTONOMIA', 'CR', 'QR', 'ROE', 'ROI', 'ZSCORE', 'DSCR', 'CCII_SEGNALI', 'RATING', 'CCC', 'DSO', 'COPERTURA_OF', 'VAR_RICAVI', 'VAR_EBITDA', 'ZES_ATTESO', 'ZES_NETTO', 'CR_UTILIZZO'];
 
+    /** Indicatori forniti a un capitolo oltre a quelli delle sue tabelle. */
+    private static function extra_keys(string $sid): array
+    {
+        $extra = in_array($sid, ['S0', 'S21', 'S22'], true) ? self::KEY_SUMMARY : [];
+        if ($sid === 'S12') {
+            $extra = ['DSCR', 'CCII_SEGNALI'];
+        } elseif ($sid === 'S7') {
+            $extra = ['RIS_UTILI'];
+        } elseif (in_array($sid, ['S2', 'S17', 'S20'], true)) {
+            $extra = ['RICAVI', 'EBITDA', 'EBITDA_M', 'PN', 'PFN', 'DSO', 'DPO', 'DPO_TOT'];
+        }
+        return $extra;
+    }
+
+    /**
+     * Impronta del materiale con cui si scrive un capitolo: valori ed esiti degli indicatori citabili,
+     * celle delle tabelle, fatti documentati, anagrafica e documenti allegati. Se cambia dopo la
+     * stesura, il capitolo non è più allineato ai dati. Etichette e note non contano: un ritocco ai
+     * testi del plugin non deve invalidare i report già scritti.
+     */
+    public static function signature(array $state, array $calc, string $sid): string
+    {
+        $sec = IR_Catalog::sections()[$sid] ?? [];
+        $tables = $sid === 'S0' ? [] : (new IR_Tables($state, $calc))->for_section($sid);
+        $m = [];
+        foreach ($tables as $tid => $t) {
+            foreach ($t['rows'] as $r) {
+                $m['t'][$tid][] = array_map(static fn($c) => empty($c['ref']) ? (string) $c['v'] : '', $r['cells']);
+            }
+        }
+        foreach (array_merge(self::nodes_for($calc, $tables, self::extra_keys($sid)), IR_Context::dimension_refs($calc)) as $ref) {
+            $id = substr($ref, 2);
+            $n = str_starts_with($ref, 'K:') ? ($calc['nodes'][$id] ?? null) : ($calc['data'][$id] ?? null);
+            $m['k'][$ref] = $n && $n['value'] !== null ? round((float) $n['value'], 4) . '|' . ($n['eval']['level'] ?? '') : 'nv';
+        }
+        foreach (IR_Context::infos($state) as $i) {
+            $m['i'][] = $i['field'] . '|' . ($i['year'] ?? '') . '|' . $i['value'];
+        }
+        ksort($m['k']);
+        sort($m['i']);
+        $m['p'] = array_intersect_key($state['profile'], array_flip(['ragione_sociale', 'forma_giuridica', 'provincia', 'ateco', 'settore', 'finalita', 'finalita_altro']));
+        foreach ($sec['attach'] ?? [] as $slot) {
+            foreach ($state['files'] as $f) {
+                if ($f['slot'] === $slot) {
+                    $m['f'][] = $f['id'];
+                }
+            }
+            if ($slot === 'INT') {
+                $m['f'][] = md5((string) ($state['interview']['text'] ?? ''));
+            }
+        }
+        return md5((string) wp_json_encode($m));
+    }
+
+    /** Affermazioni che i dati non possono sostenere: avvisi per il consulente, il testo non viene cambiato. */
+    public static function claims(string $text, array $calc): array
+    {
+        $out = [];
+        $last = $calc['periods']['last'] ?? '';
+        $val = static fn(string $id) => $calc['nodes'][$id]['value'] ?? null;
+        $noDebt = $val("PFN_EBITDA@$last") === null && $val('DSCR@prosp') === null && $val("COPERTURA_SERV@$last") === null;
+        $pfn = array_filter(array_map(static fn($n) => $n['key'] === 'PFN' ? $n['value'] : null, $calc['nodes']), static fn($v) => $v !== null && abs($v) >= 1);
+        $plain = preg_replace('/\[\[[^\]]*\]\]|⟦[^⟧]*⟧|\*\*/u', ' ', $text);
+        foreach (preg_split('/(?<=[.;:!?])\s+|\n+/u', (string) $plain) ?: [] as $s) {
+            $cauta = preg_match('/non (è|sono|risulta|risultano) (valutabil|possibil|disponibil|determinabil)|non valutabil|non può|non consent|non permett|da verificare|occorr|servirebb/iu', $s);
+            if ($noDebt && !$cauta && preg_match('/(debit|indebitament)\w*[^.]{0,90}\b(sostenibil|gestibil|rimborsabil)|\b(sostenibil|gestibil)\w*[^.]{0,70}(debit|indebitament)|capacità di (rimborso|servire il debito)/iu', $s)) {
+                $out['debito'] = 'Il testo esprime un giudizio sul debito, ma PFN/EBITDA e DSCR non sono valutabili: «' . mb_substr(trim($s), 0, 160) . '». Correggi o rigenera il capitolo.';
+            }
+            if ($pfn && min($pfn) > 0 && !$cauta && preg_match('/cassa netta|posizione di cassa positiva|liquidità netta (positiva|superiore)/iu', $s)) {
+                $out['pfn'] = 'Il testo parla di cassa netta, ma la posizione finanziaria netta è un indebitamento (valore positivo): «' . mb_substr(trim($s), 0, 160) . '».';
+            }
+            if ($pfn && max($pfn) < 0 && !$cauta && preg_match('/indebitamento (finanziario )?netto/iu', $s) && !preg_match('/assenza|privo|nessun|non (vi|c.) è|negativ/iu', $s)) {
+                $out['pfn'] = 'Il testo parla di indebitamento netto, ma la posizione finanziaria netta è negativa (cassa netta): «' . mb_substr(trim($s), 0, 160) . '».';
+            }
+        }
+        return array_values($out);
+    }
+
     /**
      * Scrive una sezione. $sid = 'S0' (sommario esecutivo) oppure 'S1'..'S22'.
      */
@@ -131,7 +217,6 @@ FORMATO DI USCITA
             $title = 'Sommario esecutivo';
             $outline = ['Profilo sintetico', 'Punti di forza', 'Aree di attenzione', 'Indicatori chiave (ultimo esercizio)', 'Indicatori della crisi', 'Raccomandazione prioritaria'];
             $tables = [];
-            $extra = self::KEY_SUMMARY;
             $attachSlots = [];
             $instr = 'Massimo 450 parole. Elenchi puntati brevi per punti di forza e aree di attenzione (massimo 3 ciascuno). Gli indicatori chiave vanno richiamati con i segnaposto, preferendo quelli dell\'ultimo esercizio' . ($last ? " ($last)" : '') . '. Se il report non comprende il capitolo sugli indicatori della crisi, nel paragrafo dedicato limitati a dichiararlo senza formulare giudizi.';
         } else {
@@ -140,16 +225,6 @@ FORMATO DI USCITA
             $title = IR_Document::section_title($sid, $num);
             $outline = array_map(static fn($o) => preg_replace('/^\d+\./', $num . '.', $o), $s['outline']);
             $tables = $tablesB->for_section($sid);
-            $extra = in_array($sid, ['S21', 'S22'], true) ? self::KEY_SUMMARY : [];
-            if ($sid === 'S12') {
-                $extra = array_merge($extra, ['DSCR', 'CCII_SEGNALI']);
-            }
-            if ($sid === 'S7') {
-                $extra[] = 'RIS_UTILI';
-            }
-            if (in_array($sid, ['S2', 'S17', 'S20'], true)) {
-                $extra = array_merge($extra, ['RICAVI', 'EBITDA', 'EBITDA_M', 'PN', 'PFN', 'DSO', 'DPO', 'DPO_TOT']);
-            }
             $attachSlots = $s['attach'] ?? [];
             $instr = '';
             if ($sid === 'S7') {
@@ -168,7 +243,7 @@ FORMATO DI USCITA
         }
 
         // --- contesto
-        $refs = self::nodes_for($calc, $tables, $extra);
+        $refs = self::nodes_for($calc, $tables, self::extra_keys($sid));
         $kpiLines = [];
         foreach ($refs as $r) {
             $d = self::describe_ref($calc, $state, $r);
@@ -277,11 +352,13 @@ FORMATO DI USCITA
         }
 
         $parsed = IR_Document::parse($text, $calc, $state, array_keys($tables));
+        $parsed['warnings'] = array_merge($parsed['warnings'], self::claims($text, $calc));
         if ($skipped) {
             $parsed['warnings'][] = 'Documenti non allegati alla stesura per limite di dimensione della richiesta: ' . implode(', ', $skipped) . '. Verificare che il capitolo non ometta informazioni rilevanti.';
         }
         return [
             'status' => 'ok',
+            'sig' => self::signature($state, $calc, $sid),
             'title' => $title,
             'text' => $text,
             'blocks' => $parsed['blocks'],

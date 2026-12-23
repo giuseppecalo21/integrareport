@@ -568,7 +568,7 @@ check('Word: logo Integra in copertina e cruscotto con l\'immagine del grafico, 
 
 echo "Copertina\n";
 $ck = IR_Document::cover_kpis($k8);
-check('copertina: tre numeri chiave dal motore (ricavi con variazione, EBITDA margin, rating)', array_column($ck, 'label') === ['Ricavi', 'EBITDA margin', 'Rating interno'] && $ck[0]['value'] === '3,67 mln €' && str_contains($ck[0]['note'], '+6,8% sul 2023') && $ck[2]['value'] === 'A');
+check('copertina: tre numeri chiave; con due soli indicatori di rating compare l\'utile e non la lettera', array_column($ck, 'label') === ['Ricavi', 'EBITDA margin', 'Utile netto'] && $ck[0]['value'] === '3,67 mln €' && str_contains($ck[0]['note'], '+6,8% sul 2023') && $ck[2]['value'] === '338 mila €');
 $cs = IR_Document::cover_summary($k8);
 check('copertina: giudizio sintetico sugli indicatori dell\'ultimo esercizio', $cs['year'] === '2024' && $cs['good'] + $cs['warn'] + $cs['bad'] >= 3 && $cs['warn'] >= 1);
 $integra = IR_URL . IR_Document::LOGO;
@@ -593,6 +593,118 @@ check('SVG ben formati e identificativi accettati dal salvataggio delle immagini
 $cnv = $calc;
 $cnv['nodes']['DSCR@prosp']['value'] = null;
 check('DSCR non valutabile: nessun grafico', (new IR_Charts($state, $cnv))->forSection('S13') === []);
+
+echo "Correzioni della versione 1.6 (documento, dati mancanti, concorrenza)\n";
+$ckT = IR_Document::cover_kpis($calc);
+check('copertina: la lettera del rating dichiara su quanti indicatori si basa', $ckT[2]['label'] === 'Rating interno' && preg_match('/su 5 indicatori/', $ckT[2]['note']) && str_contains($ckT[2]['note'], 'Non è un rating bancario'));
+
+$sr = base_state();
+$sr['sections_selected'] = ['S3', 'S9'];
+$sr['kpi'] = json_decode(json_encode($calc, JSON_PRESERVE_ZERO_FRACTION), true) + ['approved_at' => time(), 'approved_by' => 'T'];
+$secOk = fn($st, $sid) => ['status' => 'ok', 'sig' => IR_Writer::signature($st, $st['kpi'], $sid), 'title' => 'x', 'text' => '', 'blocks' => [], 'warnings' => [], 'tables' => [], 'citations' => [], 'at' => time()];
+$sr['report'] = ['generated_at' => time(), 'sections' => ['S0' => $secOk($sr, 'S0'), 'S3' => $secOk($sr, 'S3'), 'S9' => $secOk($sr, 'S9')]];
+check('report completo, approvato e allineato: consegnabile', IR_Document::issues($sr) === [] && !IR_Document::build($sr)['meta']['bozza']);
+$again = $sr;
+$again['kpi'] = (new IR_Calculator($sr, IR_Dataset::resolve($sr)))->run() + ['approved_at' => time()];
+$again['report']['stale'] = true;
+check('ricalcolo con gli stessi dati: i capitoli restano validi', IR_Document::outdated($again) === []);
+$chg = $sr;
+foreach ($chg['extraction']['candidates'] as &$c) { if ($c['code'] === 'SP_CIV' && $c['period'] === '2024') { $c['value'] += 5000; } }
+unset($c);
+$chg['kpi'] = (new IR_Calculator($chg, IR_Dataset::resolve($chg)))->run() + ['approved_at' => time()];
+check('dato cambiato dopo la stesura: capitoli segnalati e documento in bozza', array_column(IR_Document::outdated($chg), 'id') === ['S0', 'S3', 'S9'] && count(IR_Document::issues($chg)) === 1);
+$nok = $sr; $nok['kpi'] = null;
+check('indicatori da ricalcolare: bozza', count(IR_Document::issues($nok)) === 1 && IR_Document::build($nok)['meta']['bozza']);
+$nap = $sr; unset($nap['kpi']['approved_at']);
+check('cruscotto non approvato: bozza', count(IR_Document::issues($nap)) === 1);
+$mis = $sr; unset($mis['report']['sections']['S9']);
+check('capitolo mancante: bozza', count(IR_Document::issues($mis)) === 1);
+$leg = $sr; foreach ($leg['report']['sections'] as &$x) { unset($x['sig']); } unset($x);
+$legS = $leg; $legS['report']['stale'] = true;
+check('report precedenti alla 1.6: vale il vecchio avviso', IR_Document::issues($leg) === [] && count(IR_Document::outdated($legS)) === 3);
+$docx = static function (array $st, string $kind = 'cliente'): array { $st['id'] = 1; $w = new IR_Docx($st, $kind); $f = $w->build(); $z = new ZipArchive(); $z->open($f); $r = [$w->filename(), $z->getFromName('word/document.xml'), $z->getFromName('word/header1.xml')]; $z->close(); @unlink($f); return $r; };
+$wb = $docx($mis); $wo = $docx($sr);
+check('Word: bozza in copertina, intestazione e nome del file; definitivo senza scritta', str_starts_with($wb[0], 'BOZZA_') && str_contains($wb[1], IR_Document::DRAFT) && str_contains($wb[2], IR_Document::DRAFT) && !str_contains(implode('', $wo), 'BOZZA'));
+$pb = new IR_Pdf($mis); $po = new IR_Pdf($sr);
+check('PDF: bozza in copertina e nome del file; definitivo senza scritta', str_starts_with($pb->filename(), 'BOZZA_') && str_contains($pb->html(), IR_Document::DRAFT) && !str_contains($po->filename() . $po->html(), 'BOZZA'));
+
+$GLOBALS['opts']['ir_params_override'] = json_encode(['versione' => 'Nuovi parametri']);
+$rf = new ReflectionProperty(IR_Params::class, 'cache'); $rf->setAccessible(true); $rf->setValue(null, null);
+IR_Document::build($sr);
+$pin = IR_Params::get()['versione'];
+IR_Params::pin(null);
+check('soglie e parametri del documento restano quelli del calcolo approvato', $pin === $calc['params_version'] && IR_Params::get()['versione'] === 'Nuovi parametri');
+unset($GLOBALS['opts']['ir_params_override']); $rf->setValue(null, null);
+
+$srs = $sr; $srs['kpi']['approved_reserve'] = ['issues' => ['un controllo di quadratura non superato'], 'note' => 'Nota interna riservata'];
+$ms = IR_Document::build($srs);
+check('approvazione con riserva: dichiarata al cliente, motivazione solo nella parte interna', str_contains(json_encode($ms['premessa'], JSON_UNESCAPED_UNICODE), 'utilizzata con riserva') && !str_contains(json_encode($ms['premessa'], JSON_UNESCAPED_UNICODE), 'Nota interna') && str_contains(json_encode($ms['checklist'], JSON_UNESCAPED_UNICODE), 'Nota interna riservata'));
+$pj = json_encode([IR_Document::build($sr)['premessa'], IR_Document::build($sr)['fonti']], JSON_UNESCAPED_UNICODE);
+check('premessa e fonti citano solo i metodi dei capitoli presenti', !str_contains($pj, 'Altman') && !str_contains($pj, 'ZES') && !str_contains($pj, 'CNDCEC') && str_contains($pj, 'OIC 12'));
+$sdb = $sr; $sdb['files'] = [['id' => 'a7', 'slot' => 'A7', 'name' => 'x.txt', 'uploaded_at' => time(), 'extraction' => ['status' => 'done']]];
+$dd = json_encode(IR_Document::build($sdb)['disclaimer'], JSON_UNESCAPED_UNICODE);
+check('disclaimer del check-up: banca dati e non documenti della committente', str_contains($dd, 'banca dati commerciale') && !str_contains($dd, 'fornita dalla committente'));
+
+$cit = [IR_Extractor::class, 'citation_contains_number'];
+$okc = [['Crediti 1.234.567', 1234567], ['Crediti 1.234.567,89', 1234567.89], ['Totale 1 234 567 987 654', 987654], ['Perdita (12.500)', -12500], ['Perdita -12.500', -12500], ['Perdita - 12.500', -12500], ['Totale crediti - 12.500', 12500], ['Quota 1,5', 1.5], ['Cella 1234567.89', 1234567.89], ['Oneri (€ 300)', -300], ['Riserve 0', 0], ['Riserve —', 0], ['C.II.1 Clienti 350.000 300.000', 300000]];
+$noc = [['Crediti 11.234.567', 1234567], ['Utile 12.500', -12500], ['Perdita (12.500)', 12500], ['Quota 15', 1.5], ['Totale 123.456', 1234], ['Totale 12.500,75', 12502]];
+check('citazione: numero intero, decimali e segno devono coincidere', !array_filter($okc, fn($x) => !$cit($x[0], $x[1])) && !array_filter($noc, fn($x) => $cit($x[0], $x[1])), json_encode([array_values(array_filter($okc, fn($x) => !$cit($x[0], $x[1]))), array_values(array_filter($noc, fn($x) => $cit($x[0], $x[1])))]));
+
+$cx = $calc;
+foreach (['PFN_EBITDA@2024', 'DSCR@prosp', 'COPERTURA_SERV@2024'] as $k) { if (isset($cx['nodes'][$k])) { $cx['nodes'][$k]['value'] = null; } }
+check('giudizio sul debito senza PFN/EBITDA né DSCR: avviso', count(IR_Writer::claims('Il debito appare pienamente sostenibile.', $cx)) === 1 && IR_Writer::claims('La sostenibilità del debito non è valutabile.', $cx) === [] && IR_Writer::claims('Il debito appare pienamente sostenibile.', $calc) === []);
+check('PFN positiva descritta come cassa netta: avviso', count(IR_Writer::claims('L\'impresa presenta una cassa netta.', $calc)) === 1 && IR_Writer::claims('L\'impresa presenta un indebitamento netto.', $calc) === []);
+
+$sm = base_state();
+$sm['extraction']['candidates'] = array_values(array_filter($sm['extraction']['candidates'], fn($c) => !in_array($c['code'], ['SP_D_OLTRE', 'SP_D_ENTRO', 'SP_D7_OLTRE'], true)));
+$tpl = $sm['extraction']['candidates'][0];
+foreach (['SP_D4_OLTRE' => 100000, 'SP_D7' => 90000] as $k => $v) {
+    $sm['extraction']['candidates'] = array_values(array_filter($sm['extraction']['candidates'], fn($c) => !($c['code'] === $k && $c['period'] === '2024')));
+    $sm['extraction']['candidates'][] = ['id' => "z$k", 'code' => $k, 'period' => '2024', 'value' => $v, 'raw' => $v] + $tpl;
+}
+$cm = (new IR_Calculator($sm, IR_Dataset::resolve($sm)))->run();
+$sc = array_values(array_filter($cm['checks'], fn($c) => $c['id'] === 'Q_SCAD_DEB@2024'));
+check('scadenza di una voce non letta: segnalata, non trattata in silenzio come zero', $sc && $sc[0]['ok'] === null && str_contains($sc[0]['note'], 'D.7') && str_contains($cm['nodes']['DEB_OLTRE@2024']['note'], 'da verificare'));
+
+$raw = json_decode(file_get_contents(__DIR__ . '/openapi-risk.json'), true);
+$rk = IR_Openapi::minimize_risk(IR_Openapi::unwrap_risk($raw)['data'] + ['campo_nuovo' => ['x' => 1]]);
+check('Risk: si conservano solo le sezioni usate', !isset($rk['risk_locator']) && !isset($rk['campo_nuovo']) && isset($rk['financial_report']));
+unset($rk['financial_details']['negativities']['has_protests'], $rk['financial_details']['negativities']['has_foreclosures']);
+$rk['financial_details']['negativities']['has_insolvency_procedures'] = null;
+$rb = IR_Openapi::build_risk($rk, time(), '1', 'fx');
+$pt = array_values(array_filter($rb['info'], fn($i) => $i['field'] === 'protesti'))[0]['value'];
+check('Risk: un campo assente è «non disponibile», non «nessuno»', str_contains($pt, 'protesti: informazione non disponibile') && str_contains($pt, 'procedura concorsuale in corso: informazione non disponibile') && !str_contains($pt, 'nessun protesto') && str_contains($pt, 'nessuna procedura fallimentare') && str_contains(implode(' ', $rb['warnings']), 'non ha risposto su'), $pt);
+unset($rk['financial_details']['negativities']);
+check('Risk: sezione assente segnalata, nessun fatto negativo', !array_filter(IR_Openapi::build_risk($rk, time(), '1', 'fx')['info'], fn($i) => $i['field'] === 'protesti'));
+$mn = new ReflectionMethod(IR_Openapi::class, 'checks_ok'); $mn->setAccessible(true);
+check('conferma in blocco solo con un minimo di quadrature eseguite', !$mn->invoke(null, ['total' => 2, 'passed' => 2, 'failed' => []]) && $mn->invoke(null, ['total' => 8, 'passed' => 8, 'failed' => []]) && !$mn->invoke(null, ['total' => 8, 'passed' => 7, 'failed' => ['x']]));
+check('documenti mai trattati come istruzioni, in tutte le richieste all\'AI', str_contains(IR_Extractor::system_prompt(), IR_Claude::DOC_RULE) && str_contains(IR_Writer::system_prompt(), IR_Claude::DOC_RULE) && str_contains(IR_Context::system_prompt(), IR_Claude::DOC_RULE));
+
+// lavori in background: archivio in memoria al posto dei metadati di WordPress
+$GLOBALS['meta'] = []; $GLOBALS['post_opts'] = [];
+function wp_cache_delete() {} function get_post_meta($i, $k) { return $GLOBALS['meta'][$i][$k] ?? ''; } function update_post_meta($i, $k, $v) { $GLOBALS['meta'][$i][$k] = stripslashes($v); }
+function wp_slash($v) { return addslashes($v); } function get_the_title($i) { return ''; } function wp_update_post($a) {} function get_current_user_id() { return 0; }
+function wp_generate_password($n) { return substr(bin2hex(random_bytes(32)), 0, $n); } function rest_url($p) { return $p; } function wp_remote_post() {}
+function add_option($k, $v) { if (isset($GLOBALS['opts'][$k])) { return false; } $GLOBALS['opts'][$k] = $v; return true; } function update_option($k, $v) { $GLOBALS['opts'][$k] = $v; } function delete_option($k) { unset($GLOBALS['opts'][$k]); }
+require IR_DIR . 'includes/class-ir-jobs.php';
+$jb = $sr; $jb['report'] = null;
+IR_Store::save(7, $jb);
+IR_Claude::$reply = "## Paragrafo\nTesto di prova.";
+IR_Jobs::start(7, 'write', ['S3', 'S0']);
+IR_Jobs::run(7, IR_Store::job(7)['token']);
+$st7 = IR_Store::load(7);
+check('stesura in background: capitoli scritti con impronta e allineati', IR_Store::job(7)['status'] === 'done' && isset($st7['report']['sections']['S3']['sig']) && IR_Document::outdated($st7) === [] && !isset($GLOBALS['opts']['ir_job_lock_7']));
+// mentre il capitolo viene scritto, l'utente annulla e avvia un nuovo lavoro
+IR_Jobs::start(7, 'write', ['S9']);
+$oldT = IR_Store::job(7)['token'];
+IR_Claude::$during = static function () { $j = IR_Store::job(7); $j['status'] = 'cancelled'; IR_Store::save_job(7, $j); delete_option('ir_job_lock_7'); IR_Jobs::start(7, 'write', ['S3']); add_option('ir_job_lock_7', time()); };
+IR_Jobs::run(7, $oldT);
+IR_Claude::$during = null;
+$j7 = IR_Store::job(7);
+check('lavoro annullato e sostituito: il vecchio non salva nulla e non tocca quello nuovo', $j7['token'] !== $oldT && $j7['status'] === 'queued' && $j7['items'] === ['S3'] && isset($GLOBALS['opts']['ir_job_lock_7']) && !isset(IR_Store::load(7)['report']['sections']['S9']));
+$hit = false;
+try { IR_Jobs::start(7, 'write', ['S3'], false, function () use (&$hit) { $hit = true; }); $blocked = false; } catch (RuntimeException $e) { $blocked = true; }
+check('nuova stesura rifiutata: il report esistente non viene azzerato', $blocked && !$hit);
 
 echo "\n$ok superati, $fail falliti\n";
 exit($fail ? 1 : 0);

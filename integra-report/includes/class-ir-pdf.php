@@ -37,7 +37,7 @@ final class IR_Pdf
     public function filename(): string
     {
         $name = sanitize_file_name($this->state['profile']['ragione_sociale'] ?: 'Azienda');
-        return 'Report_Consulenziale_' . $name . '_' . wp_date('Y-m-d') . '.pdf';
+        return ($this->model['meta']['bozza'] ? 'BOZZA_' : '') . 'Report_Consulenziale_' . $name . '_' . wp_date('Y-m-d') . '.pdf';
     }
 
     private static function e(?string $s): string
@@ -80,16 +80,23 @@ final class IR_Pdf
 
         // intestazione e piè di pagina dalla seconda pagina (la copertina resta pulita)
         $m = $this->model['meta'];
-        $head = 'REPORT DI CONSULENZA  •  ' . $m['ragione_sociale'] . '  •  ' . $m['periodo'];
+        $draft = $m['bozza'];
+        $head = ($draft ? IR_Document::DRAFT . '  •  ' : '') . 'REPORT DI CONSULENZA  •  ' . $m['ragione_sociale'] . '  •  ' . $m['periodo'];
         $foot = ($m['studio'] ?: 'Integra') . ($m['sito'] ? '  |  ' . $m['sito'] : '') . '  |  Emesso il ' . $m['data'];
         $canvas = $pdf->getCanvas();
-        $canvas->page_script(static function ($pageNumber, $pageCount, $canvas, $fontMetrics) use ($head, $foot) {
-            if ($pageNumber === 1) {
-                return;
-            }
+        $canvas->page_script(static function ($pageNumber, $pageCount, $canvas, $fontMetrics) use ($head, $foot, $draft) {
             $font = $fontMetrics->getFont('IntegraSans') ?: $fontMetrics->getFont('helvetica');
             $w = $canvas->get_width();
             $h = $canvas->get_height();
+            if ($draft) {
+                $canvas->save();
+                $canvas->set_opacity(0.10);
+                $canvas->text($w / 2 - 175, $h / 2 + 95, 'BOZZA', $font, 130, [0.86, 0.23, 0.24], 0.0, 0.0, -45);
+                $canvas->restore();
+            }
+            if ($pageNumber === 1) {
+                return;
+            }
             $gray = [0.44, 0.435, 0.435];
             $blue = [0, 0.62, 0.89];
             $size = 7.5;
@@ -133,6 +140,7 @@ a { color: ' . self::BLUE . '; text-decoration: none; }
 .c-studio { font-size: 16pt; font-weight: bold; color: ' . self::GRAY . '; }
 .cover-body { position: absolute; left: 26mm; top: 78mm; right: 20mm; color: ' . self::GRAY . '; }
 .c-k { font-size: 11pt; font-weight: bold; letter-spacing: 2px; color: ' . self::BLUE . '; margin-bottom: 26px; }
+.c-draft { font-size: 13pt; font-weight: bold; color: #DC3C3D; margin-bottom: 14px; }
 .c-l { font-size: 9pt; letter-spacing: 1px; color: #8A8A8A; }
 .c-n { font-size: 30pt; font-weight: bold; color: #1B2747; line-height: 1.15; margin: 4px 0 8px; }
 table.c-kpis { width: 100%; border-collapse: separate; border-spacing: 8px 0; margin: 38px -8px 0; }
@@ -224,7 +232,7 @@ thead { display: table-header-group; }
             $head = '<img style="width:' . round($w, 1) . 'mm" src="data:image/' . ($logo['ext'] === 'png' ? 'png' : 'jpeg') . ';base64,' . base64_encode((string) file_get_contents($logo['path'])) . '" alt="' . self::e($m['studio']) . '">';
         }
         $h = '<div class="cover"><div class="orb1"></div><div class="orb2"></div><div class="band"></div><div class="c-logo">' . $head . '</div>'
-            . '<div class="cover-body"><div class="c-k">' . self::e(mb_strtoupper($m['sottotitolo'])) . '</div>'
+            . '<div class="cover-body">' . ($m['bozza'] ? '<div class="c-draft">' . self::e(IR_Document::DRAFT) . '</div>' : '') . '<div class="c-k">' . self::e(mb_strtoupper($m['sottotitolo'])) . '</div>'
             . '<div class="c-l">PREPARATO PER</div><div class="c-n">' . self::e($m['ragione_sociale'] ?: '—') . '</div>'
             . '<div>' . self::e($m['forma']) . ($m['piva'] ? ' · P.IVA ' . self::e($m['piva']) : '') . ' · ' . self::e(mb_strtoupper(mb_substr($m['periodo'], 0, 1)) . mb_substr($m['periodo'], 1)) . '</div>';
         if ($m['cover_kpis']) {

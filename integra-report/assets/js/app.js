@@ -1286,8 +1286,14 @@
         ${renderBlocks(s.blocks, s)}
       </section>`).join('');
 
-    const banner = pending.length
-      ? `<div class="ir-done-banner warn ir-rise"><span>${I('alert')}</span><div><h3>Report incompleto: ${pending.length === 1 ? 'manca un capitolo' : `mancano ${pending.length} capitoli`}</h3><p>Non consegnare il documento in questo stato. I capitoli già pronti non vengono riscritti.</p></div>
+    const outdated = m.outdated || [];
+    const issues = m.meta.bozza_motivi || [];
+    const needsApproval = !(r.kpi && r.kpi.approved_at);
+    const banner = !pending.length && issues.length
+      ? `<div class="ir-done-banner warn ir-rise"><span>${I('alert')}</span><div><h3>Bozza: il report non è allineato ai dati</h3><p>${esc(issues.map((x) => x.charAt(0).toUpperCase() + x.slice(1)).join('. '))}. Finché non lo sistemi, PDF e Word escono con la scritta «Bozza».</p></div>
+        ${needsApproval ? `<button class="ir-btn ir-btn-primary" data-a="goto" data-step="4">Vai a dati e indicatori</button>` : `<button class="ir-btn ir-btn-primary" data-a="realign" ${jobActive() ? 'disabled' : ''}>${I('refresh')} Riscrivi ${plural(outdated.length, 'capitolo', 'capitoli')}</button>`}</div>`
+      : pending.length
+      ? `<div class="ir-done-banner warn ir-rise"><span>${I('alert')}</span><div><h3>Report incompleto: ${pending.length === 1 ? 'manca un capitolo' : `mancano ${pending.length} capitoli`}</h3><p>PDF e Word escono con la scritta «Bozza» finché il report non è completo. I capitoli già pronti non vengono riscritti.</p></div>
         <button class="ir-btn ir-btn-primary" data-a="resume" ${jobActive() ? 'disabled' : ''}>${I('spark')} Completa i capitoli mancanti (${pending.length})</button></div>`
       : `<div class="ir-done-banner ir-rise"><span>${I('check')}</span><div><h3>Il report è pronto</h3><p>Ogni numero evidenziato è cliccabile e porta alla sua fonte. Il report per il cliente è pulito: niente nomi di file, operatori o note di lavorazione.</p></div>
         <button class="ir-btn ir-btn-primary" data-a="docx" data-kind="cliente">${I('download')} Word</button>
@@ -1308,7 +1314,7 @@
         <p class="ir-muted">Il fascicolo di audit (checklist, controlli di quadratura, tracciabilità di ogni numero, citazioni) resta allo studio. I file Word si aprono anche in Google Docs.</p>
       </aside>
       <article class="ir-paper">
-        ${d.stale ? '<div class="ir-alert ir-alert-warn">I dati o i KPI sono stati modificati dopo la generazione: rigenera i capitoli interessati o l\'intero report.</div>' : ''}
+        ${outdated.length ? `<div class="ir-alert ir-alert-warn"><div><strong>Capitoli scritti su dati poi modificati:</strong> ${outdated.map((s) => esc(s.title)).join(' · ')}. Tabelle e testo di questi capitoli possono non coincidere con grafici e indicatori aggiornati.</div></div>` : ''}
         ${pending.length ? `<div class="ir-alert ir-alert-error"><div><strong>Capitoli previsti e non generati:</strong><ul>${pending.map((p) => `<li>${esc(p.title)} — ${p.status === 'error' ? 'errore: ' + esc(p.error || 'causa non registrata') : 'stesura non eseguita (elaborazione interrotta)'}</li>`).join('')}</ul></div></div>` : ''}
         ${rewriteErr.length ? `<div class="ir-alert ir-alert-warn">Rigenerazione non riuscita, è stata mantenuta la versione precedente: ${rewriteErr.map(([s, e]) => `${esc(sectionTitle(s))} (${esc(e.rewrite_error.msg)})`).join(' · ')}</div>` : ''}
         ${skipped.length ? `<div class="ir-alert ir-alert-info">Capitoli esclusi perché privi di indicatori calcolabili con i documenti forniti: ${skipped.map(([s]) => esc(sectionTitle(s))).join(', ')}. Sono elencati nella checklist interna.</div>` : ''}
@@ -1320,6 +1326,7 @@
           <div class="ir-band"></div>
           <div class="ir-cover-body">
             <div class="ir-cv-top">${m.meta.logo ? `<img class="ir-cv-logo" src="${esc(m.meta.logo)}" alt="${esc(m.meta.studio)}">` : `<span class="ir-cv-studio">${esc(m.meta.studio)}</span>`}<span class="ir-cv-conf">Documento riservato</span></div>
+            ${m.meta.bozza ? '<div class="ir-cv-draft">BOZZA — NON DEFINITIVA</div>' : ''}
             <div class="ir-cv-kicker">${esc((m.meta.sottotitolo || 'Analisi Economico-Finanziaria e Strategica').toUpperCase())}</div>
             <div class="ir-cv-for">Preparato per</div>
             <div class="ir-cv-name">${esc(m.meta.ragione_sociale)}</div>
@@ -1612,12 +1619,13 @@
   }, 7000);
 
   const parseNum = (s) => {
-    s = String(s).trim().replace(/\s/g, '').replace(/€/g, '');
+    s = String(s).trim().replace(/[\s€']/g, '').replace(/[−–]/g, '-');
+    if (/^\(.+\)$/.test(s)) s = '-' + s.slice(1, -1); // (1.234) = negativo, come nei bilanci
+    // solo scritture non ambigue: 1.234.567,89 · 1234567,89 · 1234567.89
     if (/^-?\d{1,3}(\.\d{3})+(,\d+)?$/.test(s)) s = s.replace(/\./g, '').replace(',', '.');
-    else s = s.replace(',', '.');
-    const v = parseFloat(s);
-    if (!isFinite(v)) throw new Error('Valore numerico non valido.');
-    return v;
+    else if (/^-?\d+(,\d+)?$/.test(s)) s = s.replace(',', '.');
+    else if (!/^-?\d+\.\d{1,2}$/.test(s)) throw new Error('Importo non riconosciuto: scrivilo come 1.234.567,89 oppure 1234567,89.');
+    return Number(s);
   };
 
   async function override(key, type, extra = {}) {
@@ -1746,12 +1754,17 @@
         if (S.kpi.approved_at) { guard(async () => { await save({ step: 5 }); await loadDoc(); window.scrollTo(0, 0); }); break; }
         const failed = (S.kpi.checks || []).filter((c) => c.ok === false).length;
         const tv = S.rep.derived.dataset.da_verificare;
-        let msg = 'Confermi che dati e KPI sono corretti e possono essere usati per la stesura del report?';
-        if (failed) msg = `ATTENZIONE: ${failed} controlli di quadratura NON sono superati.\n\n` + msg;
-        if (tv) msg = `Ci sono ${tv} dati con affidabilità bassa non ancora verificati.\n\n` + msg;
-        if (confirm(msg)) guard(async () => { S.rep = await api(`/reports/${S.rep.id}/approve`, { method: 'POST' }); S.kpi = S.rep.kpi; await loadDoc(); window.scrollTo(0, 0); });
+        let note = '';
+        if (failed || tv) {
+          const why = [failed ? plural(failed, 'controllo di quadratura non superato', 'controlli di quadratura non superati') : '', tv ? plural(tv, 'dato ancora da verificare', 'dati ancora da verificare') : ''].filter(Boolean).join(' e ');
+          note = prompt(`ATTENZIONE: ci sono ${why}.\n\nPuoi approvare con riserva: la premessa del report dirà che una parte dei valori è provvisoria. Scrivi il motivo (almeno 15 caratteri, resta nel fascicolo di audit):`, '');
+          if (note === null) return;
+          if (note.trim().length < 15) { flash('Per approvare con riserva serve una motivazione di almeno 15 caratteri.', 'error'); return; }
+        } else if (!confirm('Confermi che dati e KPI sono corretti e possono essere usati per la stesura del report?')) return;
+        guard(async () => { S.rep = await api(`/reports/${S.rep.id}/approve`, { method: 'POST', json: { note } }); S.kpi = S.rep.kpi; await loadDoc(); window.scrollTo(0, 0); });
         break;
       }
+      case 'realign': guard(async () => { const r = await api(`/reports/${S.rep.id}/write`, { method: 'POST', json: { sections: S.doc.model.outdated.map((s) => s.id) } }); S.rep.job = r.job; startPolling(); window.scrollTo({ top: 0, behavior: 'smooth' }); }); break;
       case 'write':
         if (S.rep.report && (S.rep.report.generated_at || Object.keys(S.rep.report.sections || {}).length) && !confirm('Rigenerare l\'intero report? Tutti i capitoli già scritti saranno sostituiti e la stesura verrà rieseguita per intero.')) return;
         guard(async () => { const r = await api(`/reports/${S.rep.id}/write`, { method: 'POST', json: {} }); S.rep.job = r.job; S.rep.report = { sections: {} }; startPolling(); window.scrollTo({ top: 0, behavior: 'smooth' }); });

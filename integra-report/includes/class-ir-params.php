@@ -13,6 +13,7 @@ if (!defined('ABSPATH')) {
 final class IR_Params
 {
     private static ?array $cache = null;
+    private static ?array $pinned = null;
 
     public static function defaults(): array
     {
@@ -21,28 +22,28 @@ final class IR_Params
 
             // Soglie di valutazione (verde / giallo / rosso). dir: 'high' = più alto è meglio, 'low' = più basso è meglio.
             'soglie' => [
-                'PFN_EBITDA' => ['dir' => 'low', 'good' => 3.0, 'bad' => 5.0, 'fonte' => 'Prassi bancaria PMI'],
-                'PFN_PN' => ['dir' => 'low', 'good' => 1.0, 'bad' => 2.0, 'fonte' => 'Prassi di analisi di bilancio'],
-                'LEVERAGE' => ['dir' => 'low', 'good' => 2.0, 'bad' => 3.0, 'fonte' => 'Prassi di analisi di bilancio'],
-                'COPERTURA_OF' => ['dir' => 'high', 'good' => 5.0, 'bad' => 2.0, 'fonte' => 'Prassi di analisi di bilancio'],
-                'OF_RICAVI' => ['dir' => 'low', 'good' => 1.5, 'bad' => 3.8, 'fonte' => 'Studio Di Crosta'],
-                'ROE' => ['dir' => 'high', 'good' => 8.0, 'bad' => 0.0, 'fonte' => 'Prassi di analisi di bilancio'],
-                'ROI' => ['dir' => 'high', 'good' => 6.0, 'bad' => 3.0, 'fonte' => 'Prassi di analisi di bilancio (buono > 6-8% per PMI; soglia inferiore di prassi)'],
-                'ROS' => ['dir' => 'high', 'good' => 5.0, 'bad' => 3.0, 'fonte' => 'Prassi di analisi di bilancio (3-5% normale)'],
-                'ROA' => ['dir' => 'high', 'good' => 5.0, 'bad' => 2.0, 'fonte' => 'Prassi di analisi di bilancio'],
-                'NET_MARGIN' => ['dir' => 'high', 'good' => 5.0, 'bad' => 0.0, 'fonte' => 'Prassi di analisi di bilancio'],
-                'CR' => ['dir' => 'high', 'good' => 1.5, 'bad' => 1.0, 'fonte' => 'Prassi di analisi di bilancio'],
-                'QR' => ['dir' => 'high', 'good' => 1.0, 'bad' => 0.8, 'fonte' => 'Prassi di analisi di bilancio'],
-                'CASH_RATIO' => ['dir' => 'high', 'good' => 0.2, 'bad' => 0.1, 'fonte' => 'Prassi di analisi di bilancio (sano > 0,2)'],
-                'DSO' => ['dir' => 'low', 'good' => 60, 'bad' => 90, 'fonte' => 'Prassi di analisi di bilancio (B2B PMI Italia)'],
-                'CCC' => ['dir' => 'low', 'good' => 30, 'bad' => 90, 'fonte' => 'Prassi di analisi di bilancio'],
-                'AUTONOMIA' => ['dir' => 'high', 'good' => 33.0, 'bad' => 20.0, 'fonte' => 'Prassi di analisi di bilancio'],
-                'INDEBITAMENTO' => ['dir' => 'low', 'good' => 67.0, 'bad' => 80.0, 'fonte' => 'Prassi di analisi di bilancio (sano < 67%)'],
-                'PN_TERZI' => ['dir' => 'high', 'good' => 100.0, 'bad' => 50.0, 'fonte' => 'Prassi di analisi di bilancio'],
-                'MS_PRIMARIO' => ['dir' => 'high', 'good' => 1.0, 'bad' => 0.7, 'fonte' => 'Prassi di analisi di bilancio'],
-                'MS_SECONDARIO' => ['dir' => 'high', 'good' => 1.0, 'bad' => 0.9, 'fonte' => 'Prassi di analisi di bilancio (regola d\'oro > 1)'],
+                'PFN_EBITDA' => ['dir' => 'low', 'good' => 3.0, 'bad' => 5.0, 'fonte' => 'Soglia orientativa del modello'],
+                'PFN_PN' => ['dir' => 'low', 'good' => 1.0, 'bad' => 2.0, 'fonte' => 'Soglia orientativa del modello, di prassi nell\'analisi di bilancio'],
+                'LEVERAGE' => ['dir' => 'low', 'good' => 2.0, 'bad' => 3.0, 'fonte' => 'Soglia orientativa del modello, di prassi nell\'analisi di bilancio'],
+                'COPERTURA_OF' => ['dir' => 'high', 'good' => 5.0, 'bad' => 2.0, 'fonte' => 'Soglia orientativa del modello, di prassi nell\'analisi di bilancio'],
+                'OF_RICAVI' => ['dir' => 'low', 'good' => 1.5, 'bad' => 3.8, 'fonte' => 'Soglia orientativa del modello'],
+                'ROE' => ['dir' => 'high', 'good' => 8.0, 'bad' => 0.0, 'fonte' => 'Soglia orientativa del modello, di prassi nell\'analisi di bilancio'],
+                'ROI' => ['dir' => 'high', 'good' => 6.0, 'bad' => 3.0, 'fonte' => 'Soglia orientativa del modello, di prassi nell\'analisi di bilancio (buono > 6-8% per PMI; soglia inferiore di prassi)'],
+                'ROS' => ['dir' => 'high', 'good' => 5.0, 'bad' => 3.0, 'fonte' => 'Soglia orientativa del modello, di prassi nell\'analisi di bilancio (3-5% normale)'],
+                'ROA' => ['dir' => 'high', 'good' => 5.0, 'bad' => 2.0, 'fonte' => 'Soglia orientativa del modello, di prassi nell\'analisi di bilancio'],
+                'NET_MARGIN' => ['dir' => 'high', 'good' => 5.0, 'bad' => 0.0, 'fonte' => 'Soglia orientativa del modello, di prassi nell\'analisi di bilancio'],
+                'CR' => ['dir' => 'high', 'good' => 1.5, 'bad' => 1.0, 'fonte' => 'Soglia orientativa del modello, di prassi nell\'analisi di bilancio'],
+                'QR' => ['dir' => 'high', 'good' => 1.0, 'bad' => 0.8, 'fonte' => 'Soglia orientativa del modello, di prassi nell\'analisi di bilancio'],
+                'CASH_RATIO' => ['dir' => 'high', 'good' => 0.2, 'bad' => 0.1, 'fonte' => 'Soglia orientativa del modello, di prassi nell\'analisi di bilancio (sano > 0,2)'],
+                'DSO' => ['dir' => 'low', 'good' => 60, 'bad' => 90, 'fonte' => 'Soglia orientativa del modello, di prassi nell\'analisi di bilancio (B2B PMI Italia)'],
+                'CCC' => ['dir' => 'low', 'good' => 30, 'bad' => 90, 'fonte' => 'Soglia orientativa del modello, di prassi nell\'analisi di bilancio'],
+                'AUTONOMIA' => ['dir' => 'high', 'good' => 33.0, 'bad' => 20.0, 'fonte' => 'Soglia orientativa del modello, di prassi nell\'analisi di bilancio'],
+                'INDEBITAMENTO' => ['dir' => 'low', 'good' => 67.0, 'bad' => 80.0, 'fonte' => 'Soglia orientativa del modello, di prassi nell\'analisi di bilancio (sano < 67%)'],
+                'PN_TERZI' => ['dir' => 'high', 'good' => 100.0, 'bad' => 50.0, 'fonte' => 'Soglia orientativa del modello, di prassi nell\'analisi di bilancio'],
+                'MS_PRIMARIO' => ['dir' => 'high', 'good' => 1.0, 'bad' => 0.7, 'fonte' => 'Soglia orientativa del modello, di prassi nell\'analisi di bilancio'],
+                'MS_SECONDARIO' => ['dir' => 'high', 'good' => 1.0, 'bad' => 0.9, 'fonte' => 'Soglia orientativa del modello, di prassi nell\'analisi di bilancio (regola d\'oro > 1)'],
                 'DSCR' => ['dir' => 'high', 'good' => 1.1, 'bad' => 1.0, 'fonte' => 'Soglia di prassi adottata dal modello: ≥ 1,1 adeguata; < 1,0 segnale di allarme'],
-                'UTILIZZO_FIDI' => ['dir' => 'low', 'good' => 80.0, 'bad' => 100.0, 'fonte' => 'Prassi di analisi andamentale (utilizzo/accordato)'],
+                'UTILIZZO_FIDI' => ['dir' => 'low', 'good' => 80.0, 'bad' => 100.0, 'fonte' => 'Soglia orientativa del modello, di prassi nell\'analisi andamentale (utilizzo/accordato)'],
             ],
 
             'zscore' => [
@@ -95,7 +96,7 @@ final class IR_Params
                 'agricoltura' => ['label' => 'Agricoltura / Pesca', 'ebitda_margin' => [5, 15], 'pfn_ebitda_max' => 4.0, 'dso' => [30, 90], 'autonomia_min' => 20, 'manifatturiero' => false],
                 'trasporti' => ['label' => 'Trasporti / Logistica', 'ebitda_margin' => [6, 12], 'pfn_ebitda_max' => 4.0, 'dso' => [60, 90], 'autonomia_min' => 20, 'manifatturiero' => false],
             ],
-            'benchmark_fonte' => 'Valori indicativi per PMI italiane (Banca d\'Italia, ABI, CERVED, Studio Di Crosta). Per analisi puntuali consultare i parametri specifici per codice ATECO.',
+            'benchmark_fonte' => 'Parametri orientativi del modello, definiti dallo studio: non sono statistiche ufficiali del settore. Per un confronto puntuale occorrono dati aggiornati per codice ATECO e classe dimensionale.',
 
             // Tabella rating (formule_kpi.md §12). Ogni banda: [limite inferiore escluso / superiore] in ordine AAA → C.
             'rating' => [
@@ -111,8 +112,21 @@ final class IR_Params
         ];
     }
 
+    /**
+     * Fissa i parametri usati per un calcolo già eseguito: tabelle, grafici e documento di un report
+     * si leggono sempre con le soglie con cui i suoi indicatori sono stati calcolati e approvati,
+     * anche se nel frattempo le impostazioni sono cambiate. Null = parametri correnti.
+     */
+    public static function pin(?array $params): void
+    {
+        self::$pinned = $params ?: null;
+    }
+
     public static function get(): array
     {
+        if (self::$pinned !== null) {
+            return self::$pinned;
+        }
         if (self::$cache !== null) {
             return self::$cache;
         }

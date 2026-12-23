@@ -26,6 +26,7 @@ final class IR_Calculator
     {
         $this->state = $state;
         $this->data = $resolved;
+        IR_Params::pin(null); // un nuovo calcolo usa sempre i parametri correnti
         $this->P = IR_Params::get();
         $this->rp = $state['params'] ?? [];
     }
@@ -118,6 +119,9 @@ final class IR_Calculator
             'eval' => null,
             'display' => null,
         ];
+        if (isset($opt['coverage'])) {
+            $node['coverage'] = $opt['coverage'];
+        }
         if ($value !== null && isset($opt['soglia'])) {
             $node['eval'] = $this->evaluate($value, $opt['soglia']);
         }
@@ -224,6 +228,7 @@ final class IR_Calculator
             'data' => $this->data,
             'zmodel' => $this->zmodel(),
             'params_version' => $this->P['versione'],
+            'params' => $this->P,
             'settore' => $this->state['profile']['settore'] ?? '',
         ];
     }
@@ -249,8 +254,27 @@ final class IR_Calculator
             foreach ($perVoce as $code => $sym) {
                 $in[$sym] = $d($code);
             }
+            // una riga non letta non equivale a uno zero: se la voce ha un importo, va segnalato
+            $ignote = [];
+            foreach (array_diff_key($voci, $perVoce, ['SP_CII_OLTRE_5TER' => 1]) as $code => $sym) { // le imposte anticipate non hanno scadenza
+                $base = str_replace('_OLTRE', '', $code);
+                $base = $base === 'SP_CII_1' ? 'SP_CII_CLIENTI' : $base;
+                if ($this->has($base, $p) && abs((float) $this->data["$base@$p"]['value']) >= 1) {
+                    $ignote[] = str_replace(' oltre', '', $sym);
+                }
+            }
+            // il totale "oltre" del bilancio coincide con la somma delle righe lette: non manca nulla
+            if ($ignote && $this->has($oltre, $p) && abs((float) $this->data["$oltre@$p"]['value'] - array_sum(array_column($in, 'value'))) <= 2) {
+                $ignote = [];
+            }
+            if ($ignote) {
+                $this->checks[] = ['id' => "Q_SCAD_$key@$p", 'label' => "$nome: scadenza letta per tutte le voci", 'period' => $p, 'a' => ['ref' => null, 'label' => '', 'value' => null], 'b' => ['ref' => null, 'label' => '', 'value' => null], 'diff' => null, 'ok' => null,
+                    'note' => 'Scadenza non letta per ' . implode(', ', $ignote) . ': il calcolo le considera interamente entro l\'esercizio successivo. Verifica nel prospetto e, se serve, inserisci la quota oltre l\'esercizio.'];
+            }
             $this->n("{$key}_OLTRE", $p, $lblO, 'eur', 'Somma delle righe "esigibili oltre l\'esercizio successivo" delle voci di ' . $sigla . ' (prospetto di Stato Patrimoniale)', $in, fn($v) => array_sum($v),
-                ['note' => 'Le voci di ' . $sigla . ' senza riga "oltre" nel prospetto sono a zero per omissione (art. 2423-ter c.c.).']);
+                ['note' => $ignote
+                    ? 'Scadenza non rilevata per ' . implode(', ', $ignote) . ': voci considerate interamente esigibili entro l\'esercizio successivo, da verificare.'
+                    : 'Le voci di ' . $sigla . ' senza riga "oltre" nel prospetto sono a zero per omissione (art. 2423-ter c.c.).']);
         } elseif ($this->has($oltre, $p)) {
             $this->n("{$key}_OLTRE", $p, $lblO, 'eur', "$sigla oltre (dato di bilancio)", ["$sigla oltre" => $d($oltre)], fn($v) => $v["$sigla oltre"]);
         } elseif ($this->has($tot, $p) && $this->has($entro, $p)) {
@@ -360,7 +384,7 @@ final class IR_Calculator
             $inDeb['D.3'] = $d('SP_D3');
         }
         $this->n('DEBFIN', $p, 'Debiti finanziari lordi', 'eur', $this->sum_formula(array_keys($inDeb)), $inDeb, fn($v) => array_sum($v),
-            ['note' => $soci ? 'I finanziamenti dei soci (D.3) sono inclusi perché indicati come onerosi dal consulente.' : 'I finanziamenti dei soci (D.3) sono esclusi: non indicati come onerosi dal consulente. Leasing non inclusi (non presenti nello schema CEE).']);
+            ['note' => $soci ? 'I finanziamenti dei soci (D.3) sono inclusi perché indicati come onerosi dal consulente.' : ($this->has('SP_D3', $p) && abs((float) $this->data["SP_D3@$p"]['value']) >= 1 ? 'Attenzione: in bilancio risultano finanziamenti dei soci per ' . $this->fmt((float) $this->data["SP_D3@$p"]['value']) . ' euro, non compresi in questo valore. ' : '') . 'I finanziamenti dei soci (D.3) sono esclusi: non indicati come onerosi dal consulente. Leasing non inclusi (non presenti nello schema CEE).']);
         $this->n('LIQFIN', $p, 'Liquidità e attività finanziarie a breve', 'eur', 'C.IV + C.III', ['C.IV' => $d('SP_CIV'), 'C.III' => $d('SP_CIII')], fn($v) => $v['C.IV'] + $v['C.III']);
         $this->n('PFN', $p, 'Posizione finanziaria netta', 'eur', 'Debiti finanziari lordi − Liquidità e attività finanziarie a breve', ['Debiti finanziari' => $k('DEBFIN'), 'Liquidità' => $k('LIQFIN')], fn($v) => $v['Debiti finanziari'] - $v['Liquidità'],
             ['note' => 'Valore positivo = indebitamento netto; negativo = cassa netta.']);
@@ -751,21 +775,29 @@ final class IR_Calculator
     {
         $pp = $this->latest('PROSP_EBITDA');
         $pq = $this->latest('FIN_QUOTA_12M');
-        $pi = $this->latest('FIN_INTERESSI_12M');
+        // capitale e interessi devono venire dallo stesso piano; se manca, si usa il più recente e lo si dichiara
+        $pi = $pq && $this->has('FIN_INTERESSI_12M', $pq) ? $pq : $this->latest('FIN_INTERESSI_12M');
+        $date = static function (array $periodi): string {
+            $u = array_unique(array_filter($periodi));
+            return count($u) > 1 ? ' Attenzione: i dati di partenza hanno date di riferimento diverse (' . implode(', ', array_map([IR_Format::class, 'period_label'], $u)) . '): verificarne la coerenza.' : '';
+        };
         if ($pq && $pi) {
             $this->n('SERV_DEBITO', 'prosp', 'Servizio del debito a 12 mesi', 'eur', 'Quote capitale in scadenza a 12 mesi + Interessi a 12 mesi',
-                ['Quote capitale' => $this->d('FIN_QUOTA_12M', $pq), 'Interessi' => $this->d('FIN_INTERESSI_12M', $pi)], fn($v) => $v['Quote capitale'] + $v['Interessi']);
+                ['Quote capitale' => $this->d('FIN_QUOTA_12M', $pq), 'Interessi' => $this->d('FIN_INTERESSI_12M', $pi)], fn($v) => $v['Quote capitale'] + $v['Interessi'],
+                ['note' => trim($date([$pq, $pi]))]);
         }
         if ($pp) {
-            $pt = $this->latest('PROSP_IMPOSTE') ?? $pp;
-            $pc = $this->latest('PROSP_DELTA_CCN') ?? $pp;
+            $pt = $this->has('PROSP_IMPOSTE', $pp) ? $pp : ($this->latest('PROSP_IMPOSTE') ?? $pp);
+            $pc = $this->has('PROSP_DELTA_CCN', $pp) ? $pp : ($this->latest('PROSP_DELTA_CCN') ?? $pp);
             $this->n('FLUSSI_OP', 'prosp', 'Flussi finanziari operativi a 12 mesi', 'eur', 'EBITDA prospettico − Imposte stimate − Variazione del CCN prevista',
                 ['EBITDA prosp.' => $this->d('PROSP_EBITDA', $pp), 'Imposte' => $this->d('PROSP_IMPOSTE', $pt), 'Var. CCN' => $this->d('PROSP_DELTA_CCN', $pc)],
-                fn($v) => $v['EBITDA prosp.'] - $v['Imposte'] - $v['Var. CCN']);
+                fn($v) => $v['EBITDA prosp.'] - $v['Imposte'] - $v['Var. CCN'], ['note' => trim($date([$pp, $pt, $pc]))]);
             $this->n('DSCR', 'prosp', 'DSCR a 12 mesi prospettico', 'ratio', 'Flussi finanziari operativi a 12 mesi / Servizio del debito a 12 mesi',
                 ['Flussi operativi' => $this->k('FLUSSI_OP', 'prosp'), 'Servizio debito' => $this->k('SERV_DEBITO', 'prosp')],
                 fn($v) => $v['Servizio debito'] > 0 ? $v['Flussi operativi'] / $v['Servizio debito'] : ['nv' => 'servizio del debito nullo'],
-                ['soglia' => 'DSCR', 'note' => 'Approccio basato sul flusso della gestione operativa (approccio 2 CNDCEC), in forma semplificata a partire dall\'EBITDA e su 12 mesi. Soglia di prassi del modello: ≥ 1,1 adeguato; tra 1,0 e 1,1 attenzione; < 1,0 segnale di allarme.']);
+                ['soglia' => 'DSCR', 'note' => 'Approccio basato sul flusso della gestione operativa (approccio 2 CNDCEC), in forma semplificata a partire dall\'EBITDA e su 12 mesi. Soglia di prassi del modello: ≥ 1,1 adeguato; tra 1,0 e 1,1 attenzione; < 1,0 segnale di allarme.' . $date([$pp, $pt, $pc])
+                    // le rate dei 12 mesi successivi a fine 2025 corrispondono al piano 2026
+                    . ($pq && !in_array((int) $pp - (int) $pq, [0, 1], true) ? ' Attenzione: il piano (' . IR_Format::period_label($pp) . ') e le rate dei finanziamenti (' . IR_Format::period_label($pq) . ') si riferiscono a periodi diversi: verificarne la coerenza.' : '')]);
         }
         $pcash = $this->latest('PROSP_CASSA_INIZIALE');
         $pflow = $this->latest('PROSP_FLUSSI_OPERATIVI_12M');
@@ -784,8 +816,8 @@ final class IR_Calculator
                 $shock = (float) $s['shock_ebitda'];
                 $this->n('STRESS_EBITDA', $sid, "EBITDA — scenario {$s['nome']}", 'eur', 'EBITDA prospettico × (1 + shock)',
                     ['EBITDA prosp.' => $this->d('PROSP_EBITDA', $pp), 'Shock' => $this->param('Shock sull\'EBITDA', $shock, $this->P['stress']['fonte'])], fn($v) => $v['EBITDA prosp.'] * (1 + $v['Shock']));
-                $pt = $this->latest('PROSP_IMPOSTE') ?? $pp;
-                $pc = $this->latest('PROSP_DELTA_CCN') ?? $pp;
+                $pt = $this->has('PROSP_IMPOSTE', $pp) ? $pp : ($this->latest('PROSP_IMPOSTE') ?? $pp);
+                $pc = $this->has('PROSP_DELTA_CCN', $pp) ? $pp : ($this->latest('PROSP_DELTA_CCN') ?? $pp);
                 $this->n('STRESS_DSCR', $sid, "DSCR — scenario {$s['nome']}", 'ratio', '(EBITDA scenario − Imposte stimate − Var. CCN) / Servizio del debito',
                     ['EBITDA scenario' => $this->k('STRESS_EBITDA', $sid), 'Imposte' => $this->d('PROSP_IMPOSTE', $pt), 'Var. CCN' => $this->d('PROSP_DELTA_CCN', $pc), 'Servizio debito' => $this->k('SERV_DEBITO', 'prosp')],
                     fn($v) => $v['Servizio debito'] > 0 ? ($v['EBITDA scenario'] - $v['Imposte'] - $v['Var. CCN']) / $v['Servizio debito'] : null,
@@ -917,7 +949,8 @@ final class IR_Calculator
                 return (float) min($m, 9);
             },
             ['display' => fn($x) => $scale[(int) $x],
-             'note' => ($nv ? 'Indicatori non valutabili esclusi: ' . implode(', ', $nv) . '. ' : '') . ($this->zmodel() === 'Z2' ? 'Lo Z\'\'-Score non è incluso perché la tabella di rating è tarata sullo Z\'-Score. ' : '') . 'Giudizio con valenza esclusivamente consulenziale e gestionale.',
+             'note' => 'Giudizio basato su ' . count($usable) . ' indicatori' . ($nv ? ', esclusi perché non valutabili: ' . implode(', ', array_map(static fn($rk) => $in[$rk]['label'], $nv)) : '') . (isset($items['DSCR']) ? '' : '; la capacità prospettica di servire il debito (DSCR) non è compresa') . '. ' . ($this->zmodel() === 'Z2' ? 'Lo Z\'\'-Score non è incluso perché la tabella di rating è tarata sullo Z\'-Score. ' : '') . 'Giudizio con valenza esclusivamente consulenziale e gestionale.',
+             'coverage' => count($usable),
              'eval' => fn($x) => ['level' => $x <= 3 ? 'good' : ($x <= 5 ? 'warn' : 'bad'), 'text' => $scale[(int) $x], 'soglia' => 'Scala AAA → D', 'fonte' => $R['fonte']]]);
     }
 }

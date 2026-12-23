@@ -42,6 +42,7 @@ final class IR_Charts
     {
         $this->state = $state;
         $this->calc = $calc;
+        IR_Params::pin($calc['params'] ?? null);
         $this->years = array_values(array_map('strval', $calc['periods']['annual'] ?? []));
     }
 
@@ -541,7 +542,7 @@ final class IR_Charts
         }
         $g .= $this->text(0, 90, 'Classi migliori', 10.5, self::INK2) . $this->text(self::W, 90, 'Classi peggiori', 10.5, self::INK2, 'end');
         $h = 96;
-        return $this->chart('S21-rating', 'Rating interno sintetico sulla scala da AAA a D', 'Classe calcolata dal motore del report per ciascun esercizio', $this->svg($h, $g), $h);
+        return $this->chart('S21-rating', 'Rating interno sintetico sulla scala da AAA a D', 'Giudizio gestionale calcolato con le formule del report, non un rating bancario', $this->svg($h, $g), $h);
     }
 
     // ------------------------------------------------------------------ primitive di disegno

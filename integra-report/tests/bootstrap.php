@@ -24,9 +24,13 @@ final class IR_Claude extends IR_Claude_Real
 {
     public static array $calls = [];
     public static string $reply = '';
+    public static ?Closure $during = null; // simula ciò che accade mentre l'AI risponde
     public static function call(string $system, array $content, ?array $schema, string $purpose, ...$rest): array
     {
         self::$calls[] = ['system' => $system, 'content' => $content, 'schema' => $schema];
+        if (self::$during) {
+            (self::$during)();
+        }
         return ['text' => self::$reply, 'blocks' => [['text' => self::$reply, 'citations' => []]], 'usage' => ['input' => 1, 'output' => 1, 'cache_read' => 0, 'cache_write' => 0], 'model' => 'test', 'stop_reason' => 'end_turn'];
     }
     public static function file_block(int $report_id, array $file, bool $citations, ?string $title = null, ...$rest): array

@@ -315,10 +315,24 @@ final class IR_Openapi
         throw new RuntimeException('Risposta del servizio Risk non riconosciuta (mancano i dati di bilancio).');
     }
 
-    /** Toglie le parti che il report non usa: altre imprese allo stesso indirizzo, sito web. */
+    /** Numero minimo di quadrature eseguite (e superate) per confermare in blocco un esercizio. */
+    public const MIN_CHECKS = 4;
+
+    private static function checks_ok(array $checks): bool
+    {
+        return $checks['total'] >= self::MIN_CHECKS && !$checks['failed'];
+    }
+
+    /** Sì, no oppure null quando la banca dati non ha restituito l'informazione. */
+    private static function flag(array $a, string $k): ?bool
+    {
+        return isset($a[$k]) && $a[$k] !== '' ? filter_var($a[$k], FILTER_VALIDATE_BOOLEAN, FILTER_NULL_ON_FAILURE) : null;
+    }
+
+    /** Conserva solo le parti che il report usa (niente altre imprese allo stesso indirizzo, sito web o campi nuovi). */
     public static function minimize_risk(array $d): array
     {
-        unset($d['risk_locator']);
+        $d = array_intersect_key($d, array_flip(['financial_details', 'financial_report', 'group', 'history', 'credit_check', 'profiles', 'sectorization_report', 'last_balance_year', 'requested_at']));
         unset($d['financial_details']['registry']['web_site']);
         return $d;
     }
@@ -463,7 +477,7 @@ final class IR_Openapi
                 }
             }
             if (!$n) {
-                throw new RuntimeException('Nessun dato confermabile in blocco: le quadrature sui dati della banca dati non risultano superate per gli esercizi interessati. Verifica le voci una per una o carica il bilancio.');
+                throw new RuntimeException('Nessun dato confermabile in blocco: per gli esercizi interessati le quadrature sui dati della banca dati non risultano superate o sono troppo poche. Verifica le voci una per una o carica il bilancio.');
             }
             $s['kpi'] = null;
             IR_Store::log($s, "Confermati in blocco {$n} dati di bilancio della banca dati.");
@@ -704,17 +718,25 @@ final class IR_Openapi
             $add('');
         }
         $flags = [];
+        $flag = static function ($a, string $k, string $l) use (&$flags) {
+            $v = is_array($a) ? self::flag($a, $k) : null;
+            if ($v !== null) { // un campo assente non è un "no"
+                $flags[] = "{$l}: " . ($v ? 'sì' : 'no');
+            }
+        };
         if (isset($d['foreignTrade'])) {
-            $flags[] = 'esportatrice: ' . (!empty($d['foreignTrade']['isExporter']) ? 'sì' : 'no') . ', importatrice: ' . (!empty($d['foreignTrade']['isImporter']) ? 'sì' : 'no');
+            $flag($d['foreignTrade'], 'isExporter', 'esportatrice');
+            $flag($d['foreignTrade'], 'isImporter', 'importatrice');
         }
         if (isset($d['innovativeSmeAndSu'])) {
-            $flags[] = 'startup innovativa: ' . (!empty($d['innovativeSmeAndSu']['isInnovativeStartUp']) ? 'sì' : 'no') . ', PMI innovativa: ' . (!empty($d['innovativeSmeAndSu']['isInnovativeSme']) ? 'sì' : 'no');
+            $flag($d['innovativeSmeAndSu'], 'isInnovativeStartUp', 'startup innovativa');
+            $flag($d['innovativeSmeAndSu'], 'isInnovativeSme', 'PMI innovativa');
         }
         if (isset($d['artisanBusinessRegistry'])) {
-            $flags[] = 'iscritta all\'albo delle imprese artigiane: ' . (!empty($d['artisanBusinessRegistry']['belongsToArtisanBusinessRegistry']) ? 'sì' : 'no');
+            $flag($d['artisanBusinessRegistry'], 'belongsToArtisanBusinessRegistry', 'iscritta all\'albo delle imprese artigiane');
         }
         if (isset($d['soaCertification'])) {
-            $flags[] = 'attestazione SOA: ' . (!empty($d['soaCertification']['hasSoaCertification']) ? 'sì' : 'no');
+            $flag($d['soaCertification'], 'hasSoaCertification', 'attestazione SOA');
         }
         if ($flags) {
             $add('ALTRE CARATTERISTICHE');
@@ -860,8 +882,8 @@ final class IR_Openapi
         return [
             'title' => $title, 'lines' => $lines, 'info' => $info, 'candidates' => $cands, 'warnings' => $warn,
             'profile' => $prop, 'periods' => array_map('strval', array_keys($periods)), 'updated' => $updated,
-            'checks' => $checks, 'checks_ok' => $checks['total'] > 0 && !$checks['failed'],
-            'checks_ok_periods' => $checks['total'] > 0 && !$checks['failed'] && $bsYear !== '' ? [$bsYear] : [],
+            'checks' => $checks, 'checks_ok' => self::checks_ok($checks),
+            'checks_ok_periods' => self::checks_ok($checks) && $bsYear !== '' ? [$bsYear] : [],
         ];
     }
 
@@ -914,28 +936,42 @@ final class IR_Openapi
         if (is_array($neg)) {
             $add('PROTESTI, PROCEDURE E PREGIUDIZIEVOLI');
             $parts = [];
-            $parts[] = !empty($neg['has_protests']) ? 'protesti: sì (' . (int) ($neg['protests_number'] ?? 0) . (($p1 = $date($neg['first_protest_date'] ?? '')) !== '' ? ", il primo del {$p1}" : '') . (($p2 = $date($neg['last_protest_date'] ?? '')) !== '' ? ", l'ultimo del {$p2}" : '') . ')' : 'nessun protesto';
-            $parts[] = !empty($neg['has_bankruptcy_proceedings']) ? 'procedura fallimentare: sì' . (($bd = $date($neg['bankruptcy_proceeding_date'] ?? '')) !== '' ? " (dal {$bd})" : '') : 'nessuna procedura fallimentare';
-            $parts[] = !empty($neg['has_insolvency_procedures']) ? 'procedura concorsuale in corso: sì' . (($t = $s($neg['insolvency_procedure_type'] ?? '')) !== '' ? " ({$t}" . (($id = $date($neg['insolvency_procedure_date'] ?? '')) !== '' ? ", dal {$id}" : '') . ')' : '') : 'nessuna procedura concorsuale in corso';
-            if (!empty($neg['has_past_insolvency_procedures'])) {
+            $ignote = [];
+            $na = 'informazione non disponibile';
+            $tri = static fn(string $k): string => ($f = self::flag($neg, $k)) === null ? $na : $sn($f);
+            $parts[] = self::flag($neg, 'has_protests') === null ? "protesti: {$na}" : (self::flag($neg, 'has_protests') ? 'protesti: sì (' . (int) ($neg['protests_number'] ?? 0) . (($p1 = $date($neg['first_protest_date'] ?? '')) !== '' ? ", il primo del {$p1}" : '') . (($p2 = $date($neg['last_protest_date'] ?? '')) !== '' ? ", l'ultimo del {$p2}" : '') . ')' : 'nessun protesto');
+            $parts[] = self::flag($neg, 'has_bankruptcy_proceedings') === null ? "procedura fallimentare: {$na}" : (self::flag($neg, 'has_bankruptcy_proceedings') ? 'procedura fallimentare: sì' . (($bd = $date($neg['bankruptcy_proceeding_date'] ?? '')) !== '' ? " (dal {$bd})" : '') : 'nessuna procedura fallimentare');
+            $parts[] = self::flag($neg, 'has_insolvency_procedures') === null ? "procedura concorsuale in corso: {$na}" : (self::flag($neg, 'has_insolvency_procedures') ? 'procedura concorsuale in corso: sì' . (($t = $s($neg['insolvency_procedure_type'] ?? '')) !== '' ? " ({$t}" . (($id = $date($neg['insolvency_procedure_date'] ?? '')) !== '' ? ", dal {$id}" : '') . ')' : '') : 'nessuna procedura concorsuale in corso');
+            if (self::flag($neg, 'has_past_insolvency_procedures')) {
                 $parts[] = 'procedure concorsuali passate: sì' . (($pd = $s($neg['past_insolvency_procedure_description'] ?? '')) !== '' ? " ({$pd})" : '');
             }
-            $parts[] = 'procedure esecutive o pregiudizievoli (campo «foreclosures»): ' . $sn(!empty($neg['has_foreclosures']));
-            $parts[] = 'protesti a carico di esponenti aziendali: ' . $sn(!empty($neg['has_protests_on_manager']));
-            $parts[] = 'procedure fallimentari a carico di esponenti aziendali: ' . $sn(!empty($neg['has_bankruptcy_proceedings_on_manager']));
+            $parts[] = 'procedure esecutive o pregiudizievoli (campo «foreclosures»): ' . $tri('has_foreclosures');
+            $parts[] = 'protesti a carico di esponenti aziendali: ' . $tri('has_protests_on_manager');
+            $parts[] = 'procedure fallimentari a carico di esponenti aziendali: ' . $tri('has_bankruptcy_proceedings_on_manager');
             $v = implode('; ', $parts) . ' (secondo la banca dati)';
             $add('Esito: ' . $v, 'protesti', $v);
             foreach (['has_protests' => 'protesti', 'has_bankruptcy_proceedings' => 'una procedura fallimentare', 'has_insolvency_procedures' => 'una procedura concorsuale', 'has_foreclosures' => 'procedure esecutive o pregiudizievoli', 'has_protests_on_manager' => 'protesti a carico di esponenti aziendali', 'has_bankruptcy_proceedings_on_manager' => 'procedure fallimentari a carico di esponenti aziendali'] as $k => $l) {
-                if (!empty($neg[$k])) {
+                if (self::flag($neg, $k)) {
                     $warn[] = "La banca dati segnala {$l}: verifica con visura e documenti prima di commentarlo nel report.";
+                } elseif (self::flag($neg, $k) === null) {
+                    $ignote[] = $l;
                 }
             }
+            if ($ignote) {
+                $warn[] = 'La banca dati non ha risposto su: ' . implode(', ', $ignote) . '. Non significa che non esistano: verifica con visura protesti e procedure.';
+            }
             $al = $fd['alerts'] ?? [];
-            if (!empty($al['has_directors_with_crisis_position'])) {
+            if (is_array($al) && !empty($al['has_directors_with_crisis_position'])) {
                 $warn[] = 'La banca dati segnala esponenti aziendali con cariche in imprese in crisi.';
                 $add('Segnalazione della banca dati: esponenti aziendali con cariche in imprese in crisi.');
             }
             $add('');
+        }
+
+        if (!is_array($neg)) {
+            $add('PROTESTI, PROCEDURE E PREGIUDIZIEVOLI: la banca dati non ha restituito questa sezione. Non significa che non ve ne siano.');
+            $add('');
+            $warn[] = 'La banca dati non ha fornito informazioni su protesti e procedure: verifica con una visura.';
         }
 
         // --- gruppo
@@ -1021,10 +1057,12 @@ final class IR_Openapi
             }
             $add('');
             $periods[$year] = true;
-            if ($checks['total'] > 0 && !$checks['failed']) {
+            if (self::checks_ok($checks)) {
                 $okPeriods[] = $year;
+            } elseif (!$checks['failed']) {
+                $warn[] = "Per l'esercizio {$year} la banca dati riporta troppo poche voci per i controlli di quadratura ({$checks['total']} eseguiti, ne servono almeno " . self::MIN_CHECKS . '): i dati vanno confermati uno per uno con il bilancio depositato.';
             } else {
-                $warn[] = "Il bilancio riclassificato {$year} della banca dati non quadra (" . implode('; ', $checks['failed'] ?: ['controlli non eseguibili']) . '): non confermarlo senza il bilancio depositato.';
+                $warn[] = "Il bilancio riclassificato {$year} della banca dati non quadra (" . implode('; ', $checks['failed']) . '): non confermarlo senza il bilancio depositato.';
             }
             $allChecks['passed'] += $checks['passed'];
             $allChecks['total'] += $checks['total'];
@@ -1057,7 +1095,7 @@ final class IR_Openapi
             'title' => 'Storico di bilancio e informazioni di rischio da banca dati (Openapi, servizio Risk), consultato il ' . wp_date('d/m/Y', $at),
             'lines' => $lines, 'info' => $info, 'candidates' => $cands, 'warnings' => $warn, 'profile' => [],
             'periods' => array_map('strval', array_keys($periods)), 'updated' => $date($reg['last_update_at'] ?? ''),
-            'checks' => $allChecks, 'checks_ok' => $allChecks['total'] > 0 && !$allChecks['failed'], 'checks_ok_periods' => $okPeriods,
+            'checks' => $allChecks, 'checks_ok' => $periods && count($okPeriods) === count($periods), 'checks_ok_periods' => $okPeriods,
         ];
     }
 

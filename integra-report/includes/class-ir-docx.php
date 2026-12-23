@@ -54,7 +54,7 @@ final class IR_Docx
     public function filename(): string
     {
         $name = sanitize_file_name($this->state['profile']['ragione_sociale'] ?: 'Azienda');
-        return ($this->kind === 'audit' ? 'Fascicolo_Audit_Interno_' : 'Report_Consulenziale_') . $name . '_' . wp_date('Y-m-d') . '.docx';
+        return ($this->kind === 'audit' ? 'Fascicolo_Audit_Interno_' : ($this->model['meta']['bozza'] ? 'BOZZA_' : '') . 'Report_Consulenziale_') . $name . '_' . wp_date('Y-m-d') . '.docx';
     }
 
     private function audit(): bool
@@ -431,6 +431,9 @@ final class IR_Docx
         } else {
             $r .= $this->para($this->run($m['studio'] ?: ' ', ['b' => true, 'color' => self::GRAY, 'sz' => 32]), ['spacing' => [0, 1500]]);
         }
+        if ($m['bozza']) {
+            $r .= $this->para($this->run(IR_Document::DRAFT, ['b' => true, 'color' => 'DC3C3D', 'sz' => 28]), ['spacing' => [0, 240]]);
+        }
         $r .= $this->para($this->run(mb_strtoupper($m['sottotitolo'] ?? 'Analisi Economico-Finanziaria e Strategica'), ['b' => true, 'color' => self::BLUE, 'sz' => 24]), ['spacing' => [0, 360]]);
         $r .= $this->para($this->run('PREPARATO PER', ['color' => '9A9A9A', 'sz' => 18]), ['spacing' => [0, 60]]);
         $r .= $this->para($this->run($m['ragione_sociale'] ?: '—', ['b' => true, 'color' => '1B2747', 'sz' => 60]), ['spacing' => [0, 120]]);
@@ -750,7 +753,8 @@ final class IR_Docx
     private function header(): string
     {
         $m = $this->model['meta'];
-        $p = $this->para($this->run(($this->audit() ? 'FASCICOLO DI AUDIT INTERNO — USO ESCLUSIVO DELLO STUDIO' : 'REPORT DI CONSULENZA') . '  •  ' . ($m['ragione_sociale'] ?: '') . '  •  ' . $m['periodo'], ['color' => self::GRAY, 'sz' => 16]), ['jc' => 'right', 'border' => true]);
+        $draft = !$this->audit() && $m['bozza'] ? $this->run(IR_Document::DRAFT . '  •  ', ['b' => true, 'color' => 'DC3C3D', 'sz' => 16]) : '';
+        $p = $this->para($draft . $this->run(($this->audit() ? 'FASCICOLO DI AUDIT INTERNO — USO ESCLUSIVO DELLO STUDIO' : 'REPORT DI CONSULENZA') . '  •  ' . ($m['ragione_sociale'] ?: '') . '  •  ' . $m['periodo'], ['color' => self::GRAY, 'sz' => 16]), ['jc' => 'right', 'border' => true]);
         return '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:hdr xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">' . $p . '</w:hdr>';
     }
 
