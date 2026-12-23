@@ -455,7 +455,10 @@ final class IR_Docx
                 $r .= $this->para($this->run("GLI INDICATORI DELL'ESERCIZIO {$sum['year']} IN SINTESI", ['color' => '9A9A9A', 'sz' => 18]), ['spacing' => [0, 100]]);
                 $r .= $this->para($this->run('✓ ', ['b' => true, 'color' => '0AAC23', 'sz' => 24]) . $this->run($sum['good'] . ' adeguati      ', ['b' => true, 'color' => '191919', 'sz' => 22])
                     . $this->run('! ', ['b' => true, 'color' => 'C98A00', 'sz' => 24]) . $this->run($sum['warn'] . " da tenere d'occhio      ", ['b' => true, 'color' => '191919', 'sz' => 22])
-                    . $this->run('✕ ', ['b' => true, 'color' => 'DC3C3D', 'sz' => 24]) . $this->run($sum['bad'] . ' critici', ['b' => true, 'color' => '191919', 'sz' => 22]), ['spacing' => [0, 900]]);
+                    . $this->run('✕ ', ['b' => true, 'color' => 'DC3C3D', 'sz' => 24]) . $this->run($sum['bad'] . ' critici', ['b' => true, 'color' => '191919', 'sz' => 22]), ['spacing' => [0, empty($sum['note']) ? 900 : 100]]);
+                if (!empty($sum['note'])) {
+                    $r .= $this->para($this->run($sum['note'], ['color' => '6A7F8A', 'sz' => 18]), ['spacing' => [0, 800]]);
+                }
             } else {
                 $r .= $this->para('', ['spacing' => [0, 900]]);
             }

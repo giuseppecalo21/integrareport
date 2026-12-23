@@ -109,6 +109,7 @@ final class IR_Rest
             'dataset' => IR_Dataset::summary($resolved),
             'periods' => IR_Dataset::annual_periods($resolved),
             'cost' => IR_Claude::report_cost($state),
+            'reserve' => empty($state['kpi']) ? [] : self::approval_issues($state),
         ];
         $out['job'] = IR_Jobs::public_job(IR_Store::job($id));
         return $out;
@@ -125,9 +126,17 @@ final class IR_Rest
         $body = $req->get_json_params() ?: [];
         $state = IR_Store::mutate($id, function ($s) use ($body) {
             if (isset($body['profile']) && is_array($body['profile'])) {
+                $old = $s['profile'];
                 foreach ($s['profile'] as $k => $v) {
                     if (array_key_exists($k, $body['profile'])) {
                         $s['profile'][$k] = sanitize_textarea_field((string) $body['profile'][$k]);
+                    }
+                }
+                // settore, dimensione e forma giuridica entrano nei calcoli (modello di Z-Score, confronti, aliquote, soglie)
+                foreach (['settore', 'dimensione', 'forma_giuridica'] as $k) {
+                    if (($old[$k] ?? '') !== ($s['profile'][$k] ?? '') && !empty($s['kpi'])) {
+                        $s['kpi'] = null;
+                        IR_Store::log($s, 'Anagrafica modificata (settore, dimensione o forma giuridica): indicatori da ricalcolare e approvare di nuovo.');
                     }
                 }
             }
@@ -141,6 +150,7 @@ final class IR_Rest
             }
             if (isset($body['params']) && is_array($body['params'])) {
                 $p = $body['params'];
+                $before = $s['params'];
                 if (isset($p['zscore_model']) && in_array($p['zscore_model'], ['auto', 'Z1', 'Z2'], true)) {
                     $s['params']['zscore_model'] = $p['zscore_model'];
                 }
@@ -153,7 +163,9 @@ final class IR_Rest
                 if (array_key_exists('riparto_zes', $p)) {
                     $s['params']['riparto_zes'] = ($p['riparto_zes'] === null || $p['riparto_zes'] === '') ? null : max(0, min(100, (float) $p['riparto_zes']));
                 }
-                $s['kpi'] = null;
+                if ($before != $s['params']) {
+                    $s['kpi'] = null;
+                }
             }
             if (isset($body['step'])) {
                 $s['step'] = max(1, min(5, (int) $body['step']));
@@ -208,6 +220,8 @@ final class IR_Rest
                 'id' => $fid, 'slot' => $slot, 'name' => $name, 'stored' => $stored, 'size' => (int) $f['size'], 'ext' => $ext,
                 'uploaded_at' => time(), 'uploaded_by' => self::user(), 'extraction' => ['status' => 'pending'],
             ];
+            // un documento nuovo può cambiare dati e conclusioni: gli indicatori vanno ricalcolati dopo averlo letto
+            $s['kpi'] = null;
             IR_Store::log($s, "Caricato {$slot}: {$name}");
             return $s;
         });
@@ -468,6 +482,9 @@ final class IR_Rest
             if ($type === 'reset') {
                 unset($s['overrides'][$key]);
             } else {
+                if ($type === 'confirm') {
+                    $ov['fp'] = IR_Dataset::fingerprint(array_values(array_filter($s['extraction']['candidates'], static fn($c) => $c['code'] . '@' . $c['period'] === $key)));
+                }
                 $s['overrides'][$key] = $ov;
             }
             $s['kpi'] = null;
@@ -484,17 +501,18 @@ final class IR_Rest
     public static function compute(WP_REST_Request $req): array
     {
         $id = self::id($req);
-        $state = IR_Store::load($id);
-        $resolved = IR_Dataset::resolve($state);
-        $sum = IR_Dataset::summary($resolved);
-        if ($sum['conflitti'] > 0) {
-            throw new RuntimeException("Ci sono {$sum['conflitti']} dati con fonti discordanti: risolvili nella tabella dei dati prima di calcolare.");
-        }
-        if (!$resolved) {
-            throw new RuntimeException('Nessun dato estratto: esegui prima l\'estrazione.');
-        }
-        $calc = (new IR_Calculator($state, $resolved))->run();
-        $state = IR_Store::mutate($id, function ($s) use ($calc) {
+        $calc = [];
+        // calcolo e salvataggio nello stesso blocco: gli indicatori salvati sono sempre quelli dei dati salvati
+        $state = IR_Store::mutate($id, function ($s) use (&$calc) {
+            $resolved = IR_Dataset::resolve($s);
+            $sum = IR_Dataset::summary($resolved);
+            if ($sum['conflitti'] > 0) {
+                throw new RuntimeException("Ci sono {$sum['conflitti']} dati con fonti discordanti: risolvili nella tabella dei dati prima di calcolare.");
+            }
+            if (!$resolved) {
+                throw new RuntimeException('Nessun dato estratto: esegui prima l\'estrazione.');
+            }
+            $calc = (new IR_Calculator($s, $resolved))->run();
             $s['kpi'] = $calc;
             if (!empty($s['report']['generated_at'])) {
                 $s['report']['stale'] = true;
@@ -541,6 +559,9 @@ final class IR_Rest
         $verify = (int) IR_Dataset::summary(IR_Dataset::resolve($s))['da_verificare'];
         if ($verify) {
             $out[] = $verify === 1 ? 'un dato ancora da verificare' : "{$verify} dati ancora da verificare";
+        }
+        if (array_filter($s['kpi']['checks'] ?? [], static fn($c) => $c['ok'] === null && str_starts_with($c['id'], 'Q_SCAD_'))) {
+            $out[] = 'crediti o debiti con scadenza non letta, considerati tutti a breve';
         }
         return $out;
     }

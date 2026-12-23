@@ -245,7 +245,7 @@ thead { display: table-header-group; }
             foreach (['good' => 'adeguati', 'warn' => "da tenere d'occhio", 'bad' => 'critici'] as $lvl => $txt) {
                 $chips .= '<span><img src="' . self::img(IR_Charts::status_icon($lvl)) . '" alt=""> ' . (int) $sum[$lvl] . ' ' . self::e($txt) . '</span> ';
             }
-            $h .= '<div class="c-sum"><div class="c-l">' . self::e("GLI INDICATORI DELL'ESERCIZIO {$sum['year']} IN SINTESI") . '</div><div class="c-chips">' . $chips . '</div></div>';
+            $h .= '<div class="c-sum"><div class="c-l">' . self::e("GLI INDICATORI DELL'ESERCIZIO {$sum['year']} IN SINTESI") . '</div><div class="c-chips">' . $chips . '</div>' . (!empty($sum['note']) ? '<div class="c-kn">' . self::e($sum['note']) . '</div>' : '') . '</div>';
         }
         $sign = self::e($m['studio']) . ($m['sito'] ? ' · ' . self::e($m['sito']) : '') . (trim($m['consulente']) !== '' ? '<br>' . nl2br(self::e(trim($m['consulente']))) : '');
         return $h . '</div><div class="cover-foot"><table><tr><td><b>' . self::e($m['data']) . '</b><br>Finalità: ' . self::e($m['finalita']) . '<br>Documento riservato</td><td style="text-align:right">' . $sign . '</td></tr></table></div></div>';

@@ -242,6 +242,13 @@ final class IR_Openapi
             $charged = false;
         } else {
             $code = self::normalize_code($rawCode);
+            // prima di spendere: lo storico deve riguardare la stessa impresa della scheda già presente
+            foreach ($state['files'] as $f) {
+                if ($service === 'risk' && $f['slot'] === self::SLOT && ($cs = self::file_codes($f)) && !in_array($code, $cs, true)
+                    && (!empty($f['codes']) || $code !== ($state['profile']['partita_iva'] ?? ''))) {
+                    throw new RuntimeException("La scheda azienda di questo report riguarda un'altra impresa ({$cs[0]}), mentre lo storico richiesto è di {$code}. Aggiorna prima la scheda azienda oppure crea un nuovo report: nessun addebito.");
+                }
+            }
             $hit = $refresh ? false : get_transient('ir_oa_' . md5($svc['endpoint'] . '|' . $code));
             if (is_array($hit) && !empty($hit['data'])) {
                 return self::finish($reportId, $hit['data'], (int) $hit['at'], true, $service, $code);
@@ -333,7 +340,10 @@ final class IR_Openapi
     public static function minimize_risk(array $d): array
     {
         $d = array_intersect_key($d, array_flip(['financial_details', 'financial_report', 'group', 'history', 'credit_check', 'profiles', 'sectorization_report', 'last_balance_year', 'requested_at']));
-        unset($d['financial_details']['registry']['web_site']);
+        if (isset($d['financial_details']) && is_array($d['financial_details'])) {
+            $d['financial_details'] = array_intersect_key($d['financial_details'], array_flip(['registry', 'negativities', 'alerts', 'credit_check']));
+            $d['financial_details']['registry'] = array_intersect_key((array) ($d['financial_details']['registry'] ?? []), ['last_update_at' => 1]);
+        }
         return $d;
     }
 
@@ -379,6 +389,34 @@ final class IR_Openapi
 
     // ------------------------------------------------------------------ documento A7
 
+    /** Codici (partita IVA, codice fiscale) dell'impresa a cui si riferisce una scheda della banca dati. */
+    public static function file_codes(array $f): array
+    {
+        if (!empty($f['codes'])) {
+            return array_map('strval', $f['codes']);
+        }
+        return preg_match('/-(\d{11}|[A-Z0-9]{16})-\d{4}-\d{2}-\d{2}\.txt$/', (string) ($f['name'] ?? ''), $m) ? [$m[1]] : [];
+    }
+
+    /** Vero se le schede della banca dati e l'anagrafica non riguardano la stessa impresa. */
+    public static function identity_mismatch(array $state): bool
+    {
+        // solo la scheda azienda riporta sia la partita IVA sia il codice fiscale, che possono essere diversi
+        $a7 = $a8 = [];
+        foreach ($state['files'] as $f) {
+            if (($f['slot'] ?? '') === self::SLOT) {
+                $a7 = array_map('strval', $f['codes'] ?? []);
+            } elseif (($f['slot'] ?? '') === self::SLOT_RISK) {
+                $a8 = self::file_codes($f);
+            }
+        }
+        if (!$a7) {
+            return false;
+        }
+        $piva = preg_replace('/\D/', '', (string) ($state['profile']['partita_iva'] ?? ''));
+        return ($a8 && !array_intersect($a7, $a8)) || (strlen($piva) === 11 && !in_array($piva, $a7, true));
+    }
+
     /** Salva il documento nel report (sostituendo quello precedente) e restituisce le proposte per l'anagrafica. */
     private static function finish(int $reportId, array $data, int $at, bool $cached, string $service, string $code): array
     {
@@ -386,6 +424,11 @@ final class IR_Openapi
         $slot = $svc['slot'];
         $fid = strtolower(wp_generate_password(12, false));
         $built = $service === 'risk' ? self::build_risk($data, $at, $code, $fid) : self::build($data, $at, $svc['endpoint'], $code, $fid);
+        $cd = $service === 'company' ? ($data['companyDetails'] ?? []) : [];
+        $codes = array_values(array_unique(array_filter(array_map(static fn($c) => strtoupper(trim((string) $c)), [$code, $cd['vatCode'] ?? '', $cd['taxCode'] ?? '']))));
+        // la scheda sostituita e, se cambia l'impresa, anche lo storico dell'impresa precedente
+        $drop = static fn(array $f): bool => $f['slot'] === $slot || ($service === 'company' && $f['slot'] === self::SLOT_RISK && ($cs = self::file_codes($f)) && !array_intersect($cs, $codes));
+        $dropped = false;
         $dir = IR_Store::report_dir($reportId);
         $base = $fid . '-' . wp_generate_password(16, false);
         $txt = implode("\n", $built['lines']) . "\n";
@@ -394,9 +437,20 @@ final class IR_Openapi
         $user = wp_get_current_user();
         $userName = $user && $user->exists() ? $user->display_name : 'utente';
 
-        $state = IR_Store::mutate($reportId, static function ($s) use ($fid, $base, $txt, $built, $at, $cached, $svc, $slot, $service, $code, $reportId, $userName) {
+        $state = IR_Store::mutate($reportId, static function ($s) use ($fid, $base, $txt, $built, $at, $cached, $svc, $slot, $service, $code, $reportId, $userName, $codes, $drop, &$dropped) {
             foreach ($s['files'] as $f) {
-                if ($f['slot'] === $slot) {
+                if ($drop($f)) {
+                    if ($f['slot'] !== $slot) {
+                        $dropped = true;
+                        IR_Store::log($s, "Rimosso {$f['slot']}: {$f['name']} (riguardava un'altra impresa).");
+                    }
+                    // conferme precedenti alla 1.6.1, prive dell'impronta delle fonti: vanno ridate
+                    foreach ($s['extraction']['candidates'] as $c) {
+                        $k = $c['code'] . '@' . $c['period'];
+                        if ($c['file_id'] === $f['id'] && ($s['overrides'][$k]['type'] ?? '') === 'confirm' && !isset($s['overrides'][$k]['fp'])) {
+                            unset($s['overrides'][$k]);
+                        }
+                    }
                     @unlink(IR_Store::file_path($reportId, $f));
                     if (!empty($f['raw'])) {
                         @unlink(IR_Store::report_dir($reportId) . '/' . basename((string) $f['raw']));
@@ -407,7 +461,7 @@ final class IR_Openapi
                     unset($s['extraction']['docs'][$f['id']]);
                 }
             }
-            $s['files'] = array_values(array_filter($s['files'], static fn($f) => $f['slot'] !== $slot));
+            $s['files'] = array_values(array_filter($s['files'], static fn($f) => !$drop($f)));
             // le conferme in blocco valevano per i dati precedenti: con i nuovi dati vanno ridate
             foreach ($s['overrides'] as $k => $ov) {
                 if (($ov['type'] ?? '') === 'confirm' && str_starts_with((string) ($ov['note'] ?? ''), 'Confermato in blocco: voce della banca dati')) {
@@ -417,7 +471,7 @@ final class IR_Openapi
             $s['files'][] = [
                 'id' => $fid, 'slot' => $slot, 'name' => $svc['file'] . '-' . $code . '-' . wp_date('Y-m-d', $at) . '.txt',
                 'stored' => $base . '.txt', 'raw' => $base . '.json', 'size' => strlen($txt), 'ext' => 'txt',
-                'uploaded_at' => $at, 'uploaded_by' => $userName, 'source' => 'openapi',
+                'uploaded_at' => $at, 'uploaded_by' => $userName, 'source' => 'openapi', 'codes' => $codes,
                 'extraction' => ['status' => 'done', 'at' => time(), 'count' => count($built['candidates']), 'info' => count($built['info']), 'model' => 'Openapi ' . $svc['endpoint'], 'cached' => false],
             ];
             $s['extraction']['candidates'] = array_merge($s['extraction']['candidates'], $built['candidates']);
@@ -438,6 +492,9 @@ final class IR_Openapi
             return $s;
         });
 
+        if ($dropped) {
+            $built['warnings'][] = 'Lo storico di bilancio presente riguardava un\'altra impresa ed è stato rimosso: consulta di nuovo lo storico per ' . $code . '.';
+        }
         $proposals = [];
         foreach ($built['profile'] as $field => $p) {
             $p['field'] = $field;
@@ -472,7 +529,7 @@ final class IR_Openapi
                 }
                 if ($ok) {
                     $slots = implode(' e ', array_unique(array_map(static fn($c) => $c['slot'], $e['candidates'])));
-                    $s['overrides'][$key] = ['type' => 'confirm', 'by' => $user, 'at' => time(), 'note' => "Confermato in blocco: voce della banca dati Openapi (scheda {$slots}), quadrature dell'esercizio {$e['period']} superate."];
+                    $s['overrides'][$key] = ['type' => 'confirm', 'by' => $user, 'at' => time(), 'note' => "Confermato in blocco: voce della banca dati Openapi (scheda {$slots}), quadrature dell'esercizio {$e['period']} superate.", 'fp' => IR_Dataset::fingerprint($e['candidates'])];
                     $n++;
                 }
             }
@@ -942,7 +999,9 @@ final class IR_Openapi
             $parts[] = self::flag($neg, 'has_protests') === null ? "protesti: {$na}" : (self::flag($neg, 'has_protests') ? 'protesti: sì (' . (int) ($neg['protests_number'] ?? 0) . (($p1 = $date($neg['first_protest_date'] ?? '')) !== '' ? ", il primo del {$p1}" : '') . (($p2 = $date($neg['last_protest_date'] ?? '')) !== '' ? ", l'ultimo del {$p2}" : '') . ')' : 'nessun protesto');
             $parts[] = self::flag($neg, 'has_bankruptcy_proceedings') === null ? "procedura fallimentare: {$na}" : (self::flag($neg, 'has_bankruptcy_proceedings') ? 'procedura fallimentare: sì' . (($bd = $date($neg['bankruptcy_proceeding_date'] ?? '')) !== '' ? " (dal {$bd})" : '') : 'nessuna procedura fallimentare');
             $parts[] = self::flag($neg, 'has_insolvency_procedures') === null ? "procedura concorsuale in corso: {$na}" : (self::flag($neg, 'has_insolvency_procedures') ? 'procedura concorsuale in corso: sì' . (($t = $s($neg['insolvency_procedure_type'] ?? '')) !== '' ? " ({$t}" . (($id = $date($neg['insolvency_procedure_date'] ?? '')) !== '' ? ", dal {$id}" : '') . ')' : '') : 'nessuna procedura concorsuale in corso');
-            if (self::flag($neg, 'has_past_insolvency_procedures')) {
+            if (self::flag($neg, 'has_past_insolvency_procedures') === null) {
+                $parts[] = "procedure concorsuali passate: {$na}";
+            } elseif (self::flag($neg, 'has_past_insolvency_procedures')) {
                 $parts[] = 'procedure concorsuali passate: sì' . (($pd = $s($neg['past_insolvency_procedure_description'] ?? '')) !== '' ? " ({$pd})" : '');
             }
             $parts[] = 'procedure esecutive o pregiudizievoli (campo «foreclosures»): ' . $tri('has_foreclosures');

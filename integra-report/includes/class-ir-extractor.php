@@ -285,7 +285,8 @@ CAMPI DELLE INFORMAZIONI QUALITATIVE
     {
         $q = str_replace(["\u{00A0}", "\u{202F}", '−', '–'], [' ', ' ', '-', '-'], $quote);
         if (abs($raw) < 0.005) {
-            return (bool) preg_match('/(?<![\d.,])0+([.,]0+)?(?![\d.,]*\d)|-|—/u', $q);
+            // il trattino vale zero solo se occupa da solo una colonna: non nelle parole composte né davanti a un importo attaccato
+            return (bool) preg_match('/(?<![\d.,])0+([.,]0+)?(?![\d.,]*\d)|(?:^|[\s|;:€])[-—](?=\s*$|\s*[|;]|\s+[-—(€\d])/u', $q);
         }
         // il separatore delle migliaia può essere un punto o uno spazio; con lo spazio, due colonne
         // vicine potrebbero sembrare un solo numero: si provano entrambe le letture
@@ -300,7 +301,13 @@ CAMPI DELLE INFORMAZIONI QUALITATIVE
                     $n = $t;
                 }
                 // decimali omessi solo sugli importi, dove spostano meno di un euro
-                if (abs((float) $n - abs($raw)) > (abs($raw) >= 100 ? 0.995 : 0.005)) {
+                $a = (float) $n;
+                $b = abs($raw);
+                $int = static fn(float $x): bool => abs($x - round($x)) < 0.005;
+                $same = abs($a - $b) <= 0.005
+                    || ($b >= 100 && $int($a) && in_array(round($a), [floor($b), round($b)], true))
+                    || ($b >= 100 && $int($b) && in_array(round($b), [floor($a), round($a)], true));
+                if (!$same) {
                     continue;
                 }
                 $before = substr($q, 0, $pos);

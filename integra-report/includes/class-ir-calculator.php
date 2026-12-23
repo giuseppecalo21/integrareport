@@ -267,6 +267,19 @@ final class IR_Calculator
             if ($ignote && $this->has($oltre, $p) && abs((float) $this->data["$oltre@$p"]['value'] - array_sum(array_column($in, 'value'))) <= 2) {
                 $ignote = [];
             }
+            // buona parte del totale non compare in nessuna voce letta: il prospetto potrebbe essere stato letto solo in parte
+            if (!$ignote && $this->has($tot, $p) && !$this->has($oltre, $p)) {
+                $letto = 0.0;
+                foreach (array_keys($voci) as $code) {
+                    $base = str_replace('_OLTRE', '', $code);
+                    $base = $base === 'SP_CII_1' ? 'SP_CII_CLIENTI' : $base;
+                    $letto += $this->has($base, $p) ? (float) $this->data["$base@$p"]['value'] : ($this->has($code, $p) ? (float) $this->data["$code@$p"]['value'] : 0.0);
+                }
+                $t = (float) $this->data["$tot@$p"]['value'];
+                if ($t > 0 && $t - $letto > 0.25 * $t) {
+                    $ignote[] = 'voci non rilevate per ' . IR_Format::num($t - $letto, 0) . ' euro';
+                }
+            }
             if ($ignote) {
                 $this->checks[] = ['id' => "Q_SCAD_$key@$p", 'label' => "$nome: scadenza letta per tutte le voci", 'period' => $p, 'a' => ['ref' => null, 'label' => '', 'value' => null], 'b' => ['ref' => null, 'label' => '', 'value' => null], 'diff' => null, 'ok' => null,
                     'note' => 'Scadenza non letta per ' . implode(', ', $ignote) . ': il calcolo le considera interamente entro l\'esercizio successivo. Verifica nel prospetto e, se serve, inserisci la quota oltre l\'esercizio.'];
@@ -457,10 +470,10 @@ final class IR_Calculator
             ['eval' => fn($x) => ['level' => $x >= 0 ? 'good' : 'bad', 'text' => $x >= 0 ? 'Positivo' : 'Negativo', 'soglia' => 'Positivo = equilibrio finanziario di breve', 'fonte' => 'Prassi di analisi di bilancio']]);
         $this->n('CCN_RICAVI', $p, 'CCN / Ricavi', 'pct', 'CCN / Ricavi × 100', ['CCN' => $k('CCN'), 'Ricavi' => $k('RICAVI')], fn($v) => $v['Ricavi'] != 0 ? $v['CCN'] / $v['Ricavi'] * 100 : null);
         $this->n('DSO', $p, 'DSO — giorni medi di incasso', 'gg', 'C.II.1 Crediti verso clienti / Ricavi × 365', ['C.II.1' => $d('SP_CII_CLIENTI'), 'Ricavi' => $k('RICAVI')], fn($v) => $v['Ricavi'] > 0 ? $v['C.II.1'] / $v['Ricavi'] * 365 : ['nv' => 'ricavi non positivi'],
-            ['soglia' => 'DSO', 'note' => 'I crediti includono l\'IVA mentre i ricavi ne sono al netto: il valore tende a sovrastimare i giorni effettivi.']);
+            ['soglia' => 'DSO', 'note' => 'Stima sui saldi di bilancio: i crediti includono l\'IVA, i ricavi no; il valore tende a sovrastimare i giorni effettivi.']);
         $this->n('ACQUISTI', $p, 'Acquisti di beni e servizi', 'eur', 'B.6 + B.7 + B.8', ['B.6' => $d('CE_B6'), 'B.7' => $d('CE_B7'), 'B.8' => $d('CE_B8')], fn($v) => array_sum($v));
         $this->n('DPO', $p, $gruppo ? 'DPO — giorni medi di pagamento (fornitori terzi)' : 'DPO — giorni medi di pagamento', 'gg', 'D.7 Debiti verso fornitori / Acquisti × 365', ['D.7' => $d('SP_D7'), 'Acquisti' => $k('ACQUISTI')], fn($v) => $v['Acquisti'] > 0 ? $v['D.7'] / $v['Acquisti'] * 365 : ['nv' => 'acquisti non positivi'],
-            ['note' => 'Riferimento fisiologico in Italia: 60-90 giorni.' . ($gruppo ? ' Non comprende i debiti verso imprese del gruppo.' : '')]);
+            ['note' => 'Stima sui saldi di bilancio: i debiti includono l\'IVA, gli acquisti no. Riferimento fisiologico in Italia: 60-90 giorni.' . ($gruppo ? ' Non comprende i debiti verso imprese del gruppo.' : '')]);
         if ($gruppo) {
             $this->n('DPO_TOT', $p, 'DPO complessivo (inclusi debiti verso imprese del gruppo)', 'gg', '(D.7 Debiti verso fornitori + Debiti verso imprese del gruppo) / Acquisti × 365',
                 ['D.7' => $d('SP_D7'), 'Debiti gruppo' => $k('DEB_GRUPPO'), 'Acquisti' => $k('ACQUISTI')], fn($v) => $v['Acquisti'] > 0 ? ($v['D.7'] + $v['Debiti gruppo']) / $v['Acquisti'] * 365 : ['nv' => 'acquisti non positivi'],
@@ -821,7 +834,7 @@ final class IR_Calculator
                 $this->n('STRESS_DSCR', $sid, "DSCR — scenario {$s['nome']}", 'ratio', '(EBITDA scenario − Imposte stimate − Var. CCN) / Servizio del debito',
                     ['EBITDA scenario' => $this->k('STRESS_EBITDA', $sid), 'Imposte' => $this->d('PROSP_IMPOSTE', $pt), 'Var. CCN' => $this->d('PROSP_DELTA_CCN', $pc), 'Servizio debito' => $this->k('SERV_DEBITO', 'prosp')],
                     fn($v) => $v['Servizio debito'] > 0 ? ($v['EBITDA scenario'] - $v['Imposte'] - $v['Var. CCN']) / $v['Servizio debito'] : null,
-                    ['soglia' => 'DSCR', 'note' => 'Imposte e variazione del CCN mantenute invariate rispetto al piano (ipotesi semplificativa e prudenziale).']);
+                    ['soglia' => 'DSCR', 'note' => 'Imposte e variazione del CCN mantenute invariate rispetto al piano (ipotesi semplificativa, non necessariamente prudente).']);
                 if ($last) {
                     $this->n('STRESS_PFN_EBITDA', $sid, "PFN / EBITDA — scenario {$s['nome']}", 'x', "PFN $last / EBITDA scenario",
                         ['PFN' => $this->k('PFN', $last), 'EBITDA scenario' => $this->k('STRESS_EBITDA', $sid)],

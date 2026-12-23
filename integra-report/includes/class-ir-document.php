@@ -11,7 +11,9 @@ if (!defined('ABSPATH')) {
 
 final class IR_Document
 {
-    private const NUM_PATTERN = '/(€\s?\d[\d.,]*)|(\b\d{1,3}(?:\.\d{3})+(?:,\d+)?\b)|(\b\d+,\d+\b)|(\b\d+(?:,\d+)?\s?%)|(\b\d+(?:,\d+)?\s?x\b)/u';
+    private const NUM_PATTERN = '/(€\s?\d[\d.,]*)|(\b\d{1,3}(?:\.\d{3})+(?:,\d+)?\b)|(\b\d+,\d+\b)|(\b\d+(?:,\d+)?\s?%)|(\b\d+(?:,\d+)?\s?x\b)'
+        // interi senza separatore (tranne gli anni) e numeri seguiti da un'unità di misura
+        . '|(?<![\d.,\/])(?!(?:19|20)\d{2}\b)\d{4,}(?![\d\/]|[.,]\d)|(?<![\d.,\/])\d+(?=\s+(?:giorni|volte|mila|milioni|miliardi|euro|dipendenti|addetti)\b)/u';
 
     /**
      * Converte il testo del modello in blocchi con elementi inline.
@@ -99,7 +101,7 @@ final class IR_Document
         return ['blocks' => $blocks, 'warnings' => array_values(array_unique($warnings))];
     }
 
-    /** Numeri presenti nei fatti documentati: se ripresi nel testo non sono "numeri senza fonte". */
+    /** Numeri dei fatti documentati, per fatto: valgono solo nel paragrafo che cita quel fatto. */
     private static array $factNumbers = [];
 
     private static function norm_number(string $n): string
@@ -113,7 +115,7 @@ final class IR_Document
         foreach ($state['extraction']['info'] ?? [] as $i) {
             if (preg_match_all(self::NUM_PATTERN, $i['value'], $m)) {
                 foreach ($m[0] as $n) {
-                    $set[self::norm_number($n)] = true;
+                    $set[$i['id']][self::norm_number($n)] = true;
                 }
             }
         }
@@ -133,6 +135,13 @@ final class IR_Document
     {
         $runs = [];
         $bold = false;
+        // numeri ammessi in questo paragrafo: quelli dei fatti che il paragrafo cita
+        $known = [];
+        if (preg_match_all('/\[\[[FI]:([^\]]+)\]\]/', $s, $fm)) {
+            foreach ($fm[1] as $fid) {
+                $known += self::$factNumbers[trim($fid)] ?? [];
+            }
+        }
         $parts = preg_split('/(\[\[(?:K|V|I|F):[^\]]+\]\]|⟦C:\d+⟧|\*\*)/u', $s, -1, PREG_SPLIT_DELIM_CAPTURE | PREG_SPLIT_NO_EMPTY);
         foreach ($parts as $part) {
             if ($part === '**') {
@@ -167,7 +176,7 @@ final class IR_Document
             $offset = 0;
             if (preg_match_all(self::NUM_PATTERN, $part, $mm, PREG_OFFSET_CAPTURE)) {
                 foreach ($mm[0] as [$match, $pos]) {
-                    if (isset(self::$factNumbers[self::norm_number($match)])) {
+                    if (isset($known[self::norm_number($match)])) {
                         continue; // numero contenuto in un fatto documentato
                     }
                     if (self::is_reference_number($part, $pos, $match)) {
@@ -378,6 +387,13 @@ final class IR_Document
         } elseif (empty($state['kpi']['approved_at'])) {
             $out[] = 'il cruscotto degli indicatori non è stato approvato dopo l\'ultimo calcolo';
         }
+        $unread = count(array_filter($state['files'] ?? [], static fn($f) => ($f['extraction']['status'] ?? 'pending') !== 'done'));
+        if ($unread) {
+            $out[] = $unread === 1 ? 'un documento caricato non è stato letto: leggilo oppure rimuovilo' : "{$unread} documenti caricati non sono stati letti: leggili oppure rimuovili";
+        }
+        if (IR_Openapi::identity_mismatch($state)) {
+            $out[] = 'le schede della banca dati e l\'anagrafica non riguardano la stessa impresa (partita IVA o codice fiscale diversi)';
+        }
         if ($n = count(self::pending($state))) {
             $out[] = $n === 1 ? 'manca un capitolo previsto' : "mancano {$n} capitoli previsti";
         }
@@ -480,6 +496,7 @@ final class IR_Document
         $checkup = !empty($finDef['checkup']);
         $dbDates = [];
         $hasDocs = false;
+        $interview = trim((string) ($state['interview']['text'] ?? '')) !== '';
         foreach ($state['files'] as $f) {
             if (IR_Openapi::is_db_slot($f['slot'] ?? '')) {
                 $dbDates[] = IR_Format::date_it((int) ($f['uploaded_at'] ?? 0));
@@ -488,7 +505,9 @@ final class IR_Document
             }
         }
         if ($checkup) {
-            $premessa[] = self::p('Il check-up è stato condotto sui dati del Registro delle Imprese e sui bilanci depositati dall\'impresa, nella forma elaborata da una banca dati commerciale' . ($dbDates ? ' consultata il ' . implode(' e il ', array_unique($dbDates)) : '') . ($periods ? ', per ' . $periodTxt : '') . '. Non sono stati esaminati documenti interni: il quadro descrive l\'impresa come appare dai dati pubblici dell\'ultimo bilancio disponibile e non la situazione dell\'esercizio in corso.');
+            $premessa[] = self::p('Il check-up è stato condotto sui dati del Registro delle Imprese e sui bilanci depositati dall\'impresa, nella forma elaborata da una banca dati commerciale' . ($dbDates ? ' consultata il ' . implode(' e il ', array_unique($dbDates)) : '') . ($periods ? ', per ' . $periodTxt : '') . '. ' . ($hasDocs || $interview
+                ? 'A questi si aggiungono i documenti e le informazioni forniti dall\'impresa, indicati nella sezione "Documentazione esaminata e perimetro dell\'analisi".'
+                : 'Non sono stati esaminati documenti interni: il quadro descrive l\'impresa come appare dai dati pubblici dell\'ultimo bilancio disponibile e non la situazione dell\'esercizio in corso.'));
             $premessa[] = self::p('I valori di bilancio sono stati sottoposti, esercizio per esercizio, a controlli di quadratura (totali dell\'attivo e del passivo, risultato operativo, risultato prima delle imposte, utile) prima di essere utilizzati. Dove la banca dati riporta voci accorpate, il dettaglio non ricavabile con certezza è indicato come non valutabile.');
             $premessa[] = ['type' => 'h2', 'inline' => [['t' => 'text', 'v' => 'Approfondimenti possibili']]];
             $premessa[] = self::p('Con la documentazione interna dell\'impresa l\'analisi può essere estesa a: andamento dei rapporti bancari (Centrale Rischi), indicatori della crisi d\'impresa previsti dal Codice della crisi, sostenibilità prospettica del debito (DSCR), gestione del circolante su scadenziari di clienti e fornitori, situazione economica dell\'esercizio in corso e adeguatezza degli assetti organizzativi.');
@@ -598,7 +617,15 @@ final class IR_Document
                 $out[$lv]++;
             }
         }
-        return array_sum($out) >= 3 ? $out + ['year' => (string) $last] : [];
+        // chi legge solo la copertina deve sapere che cosa il conteggio non comprende
+        $nv = [];
+        foreach (['PFN_EBITDA@' . $last => 'PFN/EBITDA', 'DSCR@prosp' => 'DSCR prospettico'] as $id => $lbl) {
+            if (!is_numeric($calc['nodes'][$id]['value'] ?? null)) {
+                $nv[] = $lbl;
+            }
+        }
+        $note = $nv ? 'Sintesi parziale: non ' . (count($nv) > 1 ? 'valutabili ' : 'valutabile ') . implode(' e ', $nv) . '.' : '';
+        return array_sum($out) >= 3 ? $out + ['year' => (string) $last, 'note' => $note] : [];
     }
 
     /** Logo Integra compreso nel plugin: versione per sfondo chiaro, senza trasparenza. */
@@ -750,7 +777,15 @@ final class IR_Document
         foreach (['sp_finanziario', 'sp_funzionale', 'ce_va', 'rendiconto', 'indici_reddituali', 'indici_liquidita', 'indici_solidita', 'indici_finanziari'] as $tid) {
             $t = $tb->build($tid);
             if ($t) {
+                // le formule restano nei capitoli; qui solo le avvertenze che servono a leggere i valori
                 $t['notes'] = [];
+                foreach ($t['rows'] as $r) {
+                    $ref = (string) (end($r['cells'])['ref'] ?? '');
+                    $note = str_starts_with($ref, 'K:') ? trim((string) ($state['kpi']['nodes'][substr($ref, 2)]['note'] ?? '')) : '';
+                    if ($note !== '') {
+                        $t['notes'][] = $r['label'] . ': ' . $note;
+                    }
+                }
                 $out[] = $t;
             }
         }

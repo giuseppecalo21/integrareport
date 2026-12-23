@@ -382,10 +382,9 @@
     const r = await api(`/reports/${S.rep.id}/compute`, { method: 'POST' });
     S.rep = r;
     S.kpi = { ...r.kpi, nodes: r.kpi_full.nodes, checks: r.kpi_full.checks, periods: r.kpi_full.periods };
-    const failed = (S.kpi.checks || []).filter((c) => c.ok === false).length;
-    const left = S.rep.derived.dataset.da_verificare;
-    if (failed || left) {
-      flash(`Mi fermo qui: ${[failed ? plural(failed, 'controllo di quadratura non superato', 'controlli di quadratura non superati') : '', left ? plural(left, 'dato ancora da verificare', 'dati ancora da verificare') : ''].filter(Boolean).join(' e ')}. Controlla il cruscotto, poi approva per scrivere il report.`, 'error');
+    const why = S.rep.derived.reserve || [];
+    if (why.length) {
+      flash(`Mi fermo qui: ${why.join(' e ')}. Controlla il cruscotto, poi approva per scrivere il report.`, 'error');
       return;
     }
     if (!B.hasKey) { flash('Indicatori calcolati. Per scrivere il report serve la chiave API di Anthropic nelle impostazioni.', 'info'); return; }
@@ -1333,7 +1332,7 @@
             <div class="ir-cv-meta">${esc(m.meta.forma)}${m.meta.piva ? ' · P.IVA ' + esc(m.meta.piva) : ''} · ${esc(m.meta.periodo.charAt(0).toUpperCase() + m.meta.periodo.slice(1))}</div>
             ${(m.meta.cover_kpis || []).length ? `<div class="ir-cv-kpis">${m.meta.cover_kpis.map((k) => `<div class="ir-cv-kpi"><span>${esc(k.label)}</span><b>${esc(k.value)}</b><small>${esc(k.note)}</small></div>`).join('')}</div>` : ''}
             ${m.meta.cover_summary && m.meta.cover_summary.year ? `<div class="ir-cv-sum"><span class="ir-cv-sum-t">Gli indicatori dell'esercizio ${esc(m.meta.cover_summary.year)} in sintesi</span>
-              <span class="ir-cv-chip good"><i>✓</i>${m.meta.cover_summary.good} adeguati</span><span class="ir-cv-chip warn"><i>!</i>${m.meta.cover_summary.warn} da tenere d'occhio</span><span class="ir-cv-chip bad"><i>✕</i>${m.meta.cover_summary.bad} critici</span></div>` : ''}
+              <span class="ir-cv-chip good"><i>✓</i>${m.meta.cover_summary.good} adeguati</span><span class="ir-cv-chip warn"><i>!</i>${m.meta.cover_summary.warn} da tenere d'occhio</span><span class="ir-cv-chip bad"><i>✕</i>${m.meta.cover_summary.bad} critici</span>${m.meta.cover_summary.note ? `<small class="ir-cv-sum-n">${esc(m.meta.cover_summary.note)}</small>` : ''}</div>` : ''}
             <div class="ir-cv-foot">
               <div><strong>${esc(m.meta.data)}</strong><br>Finalità: ${esc(m.meta.finalita)}</div>
               <div class="ir-cv-sign">${esc(m.meta.studio)}${m.meta.sito ? ' · ' + esc(m.meta.sito) : ''}${m.meta.consulente ? `<br>${esc(m.meta.consulente).replace(/\n/g, '<br>')}` : ''}</div>
@@ -1545,7 +1544,7 @@
     const e = getData(key);
     return `<div class="ir-tr-kind">${I('pen')} Correzione manuale</div><h2>${esc(e ? e.label : key)}</h2><div class="ir-muted">Periodo: ${plabel(key.split('@')[1])}</div>
       <form data-a="save-manual" data-key="${esc(key)}" class="ir-form">
-        <label>Valore corretto (in euro, senza scala; usa il punto o la virgola per i decimali)<input name="value" required value="${e && e.value != null ? e.value : ''}"></label>
+        <label>Valore corretto (in euro, senza scala; usa il punto o la virgola per i decimali)<input name="value" required value="${e && e.value != null ? e.value : ''}"><small class="ir-muted" data-readback></small></label>
         <label>Nota obbligatoria: fonte del valore o motivo della correzione<textarea name="note" rows="3" required placeholder="es. Nota integrativa pag. 12, tabella debiti per scadenza: la quota oltre 12 mesi è 85.000"></textarea></label>
         <button class="ir-btn ir-btn-primary" type="submit">${I('check')} Salva correzione</button>
       </form>`;
@@ -1558,7 +1557,7 @@
       <form data-a="save-manual-new" class="ir-form">
         <label>Voce<select name="code">${opts}</select></label>
         <label>Periodo (AAAA per esercizi, AAAA-MM-GG per date, AAAA-MM per mesi della Centrale Rischi)<input name="period" required pattern="\\d{4}(-\\d{2}(-\\d{2})?)?"></label>
-        <label>Valore (in euro, senza scala)<input name="value" required></label>
+        <label>Valore (in euro, senza scala)<input name="value" required><small class="ir-muted" data-readback></small></label>
         <label>Nota obbligatoria: documento, pagina o motivazione<textarea name="note" rows="3" required></textarea></label>
         <button class="ir-btn ir-btn-primary" type="submit">${I('plus')} Aggiungi</button>
       </form>`;
@@ -1752,11 +1751,9 @@
       }); break;
       case 'approve': {
         if (S.kpi.approved_at) { guard(async () => { await save({ step: 5 }); await loadDoc(); window.scrollTo(0, 0); }); break; }
-        const failed = (S.kpi.checks || []).filter((c) => c.ok === false).length;
-        const tv = S.rep.derived.dataset.da_verificare;
+        const why = (S.rep.derived.reserve || []).join(' e ');
         let note = '';
-        if (failed || tv) {
-          const why = [failed ? plural(failed, 'controllo di quadratura non superato', 'controlli di quadratura non superati') : '', tv ? plural(tv, 'dato ancora da verificare', 'dati ancora da verificare') : ''].filter(Boolean).join(' e ');
+        if (why) {
           note = prompt(`ATTENZIONE: ci sono ${why}.\n\nPuoi approvare con riserva: la premessa del report dirà che una parte dei valori è provvisoria. Scrivi il motivo (almeno 15 caratteri, resta nel fascicolo di audit):`, '');
           if (note === null) return;
           if (note.trim().length < 15) { flash('Per approvare con riserva serve una motivazione di almeno 15 caratteri.', 'error'); return; }
@@ -1813,6 +1810,14 @@
     } else if (a === 'save-manual-new') {
       guard(async () => { const key = fd.code + '@' + fd.period; await override(key, 'manual', { value: parseNum(fd.value), note: fd.note }); S.trace = ['V:' + key]; });
     }
+  });
+
+  // rilegge l'importo mentre si scrive: «1.234» e «1,234» si confondono facilmente
+  root.addEventListener('input', (ev) => {
+    const out = ev.target.name === 'value' && ev.target.parentElement.querySelector('[data-readback]');
+    if (!out) return;
+    if (!ev.target.value.trim()) { out.textContent = ''; return; }
+    try { out.textContent = 'Sarà salvato: ' + parseNum(ev.target.value).toLocaleString('it-IT', { minimumFractionDigits: 2, maximumFractionDigits: 2, useGrouping: 'always' }); } catch (e) { out.textContent = e.message; }
   });
 
   root.addEventListener('change', (ev) => {

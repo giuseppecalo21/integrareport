@@ -24,6 +24,14 @@ final class IR_Dataset
 {
     public const TOLERANCE = 0.5; // euro
 
+    /** Impronta delle fonti di un dato: una conferma vale solo per i documenti e i valori che il consulente ha visto. */
+    public static function fingerprint(array $cands): string
+    {
+        $k = array_map(static fn($c) => $c['file_id'] . '|' . round((float) $c['value'], 2), $cands);
+        sort($k);
+        return md5(implode(';', $k));
+    }
+
     /** @return array<string,array> chiave "CODE@PERIOD" */
     public static function resolve(array $state): array
     {
@@ -47,6 +55,10 @@ final class IR_Dataset
                 continue;
             }
             $ov = $state['overrides'][$key] ?? null;
+            $expired = $ov && $ov['type'] === 'confirm' && isset($ov['fp']) && $ov['fp'] !== self::fingerprint($cands);
+            if ($expired) {
+                $ov = null; // le fonti sono cambiate dopo la conferma: il dato torna com'era
+            }
             $entry = [
                 'key' => $key,
                 'code' => $code,
@@ -125,6 +137,12 @@ final class IR_Dataset
             if ($cands && !array_filter($cands, static fn($c) => !IR_Openapi::is_db_slot($c['slot'] ?? '')) && in_array($entry['status'], ['ok', 'auto'], true)) {
                 $entry['db_only'] = true;
                 if (!($ov && $ov['type'] === 'confirm')) {
+                    $entry['status'] = 'to_verify';
+                }
+            }
+            if ($expired) {
+                $entry['confirm_expired'] = true;
+                if (in_array($entry['status'], ['ok', 'auto'], true)) {
                     $entry['status'] = 'to_verify';
                 }
             }

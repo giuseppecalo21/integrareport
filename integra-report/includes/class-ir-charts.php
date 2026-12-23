@@ -351,7 +351,10 @@ final class IR_Charts
         $ld = $this->node('LD', $p);
         $li = $this->node('LI', $p);
         $di = $this->node('DI', $p);
-        if ($ai !== null && $ld !== null && $li !== null) {
+        $at = $this->node('AT', $p);
+        // rimanenze non lette: si disegna solo se il resto spiega già tutto l'attivo; una parte negativa falserebbe le percentuali
+        $senzaDi = $di === null && $at !== null && $ai !== null && $ld !== null && $li !== null && abs($at - $ai - $ld - $li) <= 2;
+        if ($ai !== null && $ld !== null && $li !== null && ($di !== null || $senzaDi) && min($ai, $ld, $li, $di ?? 0.0) >= 0) {
             $rows[] = ['label' => 'Impieghi', 'parts' => array_values(array_filter([
                 ['name' => 'Attivo immobilizzato', 'value' => $ai, 'color' => self::S1],
                 ['name' => 'Rimanenze', 'value' => $di ?? 0.0, 'color' => self::S2],
@@ -362,7 +365,7 @@ final class IR_Charts
         $pn = $this->node('PN', $p);
         $pcns = $this->node('PCNS', $p);
         $pc = $this->node('PC', $p);
-        if ($pn !== null && $pcns !== null && $pc !== null && $pn > 0) {
+        if ($pn !== null && $pcns !== null && $pc !== null && $pn > 0 && min($pcns, $pc) >= 0) {
             $rows[] = ['label' => 'Fonti', 'parts' => array_values(array_filter([
                 ['name' => 'Patrimonio netto', 'value' => $pn, 'color' => self::S1],
                 ['name' => 'Passivo consolidato', 'value' => $pcns, 'color' => self::S2],
@@ -464,7 +467,9 @@ final class IR_Charts
             return null;
         }
         $rows = [];
-        foreach (['DSO' => 'Giorni medi di incasso', 'DIO' => 'Giorni medi di giacenza', 'DPO' => 'Giorni medi di pagamento', 'CCC' => 'Ciclo di cassa'] as $k => $label) {
+        // lo stesso DPO usato nel calcolo: se comprende i debiti di gruppo, le barre devono tornare con il risultato
+        $dpo = str_contains((string) ($this->calc['nodes']["CCC@$p"]['formula'] ?? ''), 'complessivo') ? 'DPO_TOT' : 'DPO';
+        foreach (['DSO' => 'Giorni medi di incasso', 'DIO' => 'Giorni medi di giacenza', $dpo => $dpo === 'DPO' ? 'Giorni medi di pagamento' : 'Pagamento (anche gruppo)', 'CCC' => 'Ciclo di cassa'] as $k => $label) {
             $v = $this->node($k, $p);
             if ($v !== null) {
                 $rows[] = ['label' => $label, 'value' => $v, 'display' => $this->fmtVal($v, 'gg'), 'color' => $k === 'CCC' ? self::S2 : self::S1];
@@ -474,7 +479,7 @@ final class IR_Charts
             return null;
         }
         [$svg, $h] = $this->hbars($rows);
-        return $this->chart('S10-ciclo', "Le componenti del ciclo di cassa (esercizio {$p})", 'Giorni; ciclo di cassa = incasso + giacenza − pagamento', $svg, $h);
+        return $this->chart('S10-ciclo', "Le componenti del ciclo di cassa (esercizio {$p})", 'Giorni stimati sui saldi di bilancio; ciclo di cassa = incasso + giacenza − pagamento', $svg, $h);
     }
 
     private function dscr(): ?array

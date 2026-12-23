@@ -645,6 +645,7 @@ mark.ir-badref { background: #ffcdd2; }
 .ir-cv-kpi b { font-size: 27px; color: #1b2747; line-height: 1.1; white-space: nowrap; }
 .ir-cv-sum { margin: 34px 0 32px; display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; }
 .ir-cv-sum-t { width: 100%; font-size: 12px; letter-spacing: .12em; text-transform: uppercase; color: #9a9a9a; }
+.ir-cv-sum-n { width: 100%; font-size: 12px; color: #6a7f8a; }
 .ir-cv-chip { display: inline-flex; align-items: center; gap: 8px; font-size: 14px; color: #191919; font-weight: 600; }
 .ir-cv-chip i { font-style: normal; width: 22px; height: 22px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; font-size: 12px; color: #fff; }
 .ir-cv-chip.good i { background: #0aac23; }

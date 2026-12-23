@@ -625,8 +625,10 @@ check('report precedenti alla 1.6: vale il vecchio avviso', IR_Document::issues(
 $docx = static function (array $st, string $kind = 'cliente'): array { $st['id'] = 1; $w = new IR_Docx($st, $kind); $f = $w->build(); $z = new ZipArchive(); $z->open($f); $r = [$w->filename(), $z->getFromName('word/document.xml'), $z->getFromName('word/header1.xml')]; $z->close(); @unlink($f); return $r; };
 $wb = $docx($mis); $wo = $docx($sr);
 check('Word: bozza in copertina, intestazione e nome del file; definitivo senza scritta', str_starts_with($wb[0], 'BOZZA_') && str_contains($wb[1], IR_Document::DRAFT) && str_contains($wb[2], IR_Document::DRAFT) && !str_contains(implode('', $wo), 'BOZZA'));
+if (class_exists('IR_Pdf')) { // senza composer install il PDF non si può provare
 $pb = new IR_Pdf($mis); $po = new IR_Pdf($sr);
 check('PDF: bozza in copertina e nome del file; definitivo senza scritta', str_starts_with($pb->filename(), 'BOZZA_') && str_contains($pb->html(), IR_Document::DRAFT) && !str_contains($po->filename() . $po->html(), 'BOZZA'));
+}
 
 $GLOBALS['opts']['ir_params_override'] = json_encode(['versione' => 'Nuovi parametri']);
 $rf = new ReflectionProperty(IR_Params::class, 'cache'); $rf->setAccessible(true); $rf->setValue(null, null);
@@ -680,6 +682,54 @@ $mn = new ReflectionMethod(IR_Openapi::class, 'checks_ok'); $mn->setAccessible(t
 check('conferma in blocco solo con un minimo di quadrature eseguite', !$mn->invoke(null, ['total' => 2, 'passed' => 2, 'failed' => []]) && $mn->invoke(null, ['total' => 8, 'passed' => 8, 'failed' => []]) && !$mn->invoke(null, ['total' => 8, 'passed' => 7, 'failed' => ['x']]));
 check('documenti mai trattati come istruzioni, in tutte le richieste all\'AI', str_contains(IR_Extractor::system_prompt(), IR_Claude::DOC_RULE) && str_contains(IR_Writer::system_prompt(), IR_Claude::DOC_RULE) && str_contains(IR_Context::system_prompt(), IR_Claude::DOC_RULE));
 
+echo "Seconda revisione esterna (1.6.1)\n";
+// conferme legate alle fonti
+$cnd = static fn(string $f, float $v, string $slot = 'A7') => ['id' => $f . $v, 'code' => 'CE_A1', 'period' => '2024', 'value' => $v, 'raw' => $v, 'stato' => 'rilevato', 'aff' => 'media', 'file_id' => $f, 'slot' => $slot, 'origine' => 'altro', 'page' => null, 'quote' => ''];
+$cs = $state; $cs['extraction']['candidates'] = [$cnd('f1', 1000.0)];
+$cs['overrides'] = ['CE_A1@2024' => ['type' => 'confirm', 'by' => 'T', 'at' => 1, 'fp' => IR_Dataset::fingerprint($cs['extraction']['candidates'])]];
+$c1 = IR_Dataset::resolve($cs)['CE_A1@2024'];
+$cs2 = $cs; $cs2['extraction']['candidates'] = [$cnd('f2', 1500.0)];
+$c2 = IR_Dataset::resolve($cs2)['CE_A1@2024'];
+$cs3 = $cs2; $cs3['extraction']['candidates'] = [$cnd('f3', 1500.0, 'B1')];
+$c3 = IR_Dataset::resolve($cs3)['CE_A1@2024'];
+$cs4 = $cs2; unset($cs4['overrides']['CE_A1@2024']['fp']);
+check('conferma: vale per le fonti confermate, decade se cambiano; quelle senza impronta restano valide', $c1['status'] === 'ok' && $c2['status'] === 'to_verify' && !isset($c2['verified']) && $c3['status'] === 'to_verify' && IR_Dataset::resolve($cs4)['CE_A1@2024']['status'] === 'ok');
+// identità delle schede
+$idf = static fn(array $a7, string $a8, string $piva) => IR_Openapi::identity_mismatch(['profile' => ['partita_iva' => $piva], 'files' => array_values(array_filter([
+    $a7 ? ['slot' => 'A7', 'codes' => $a7] : null, $a8 ? ['slot' => 'A8', 'name' => "storico-rischi-{$a8}-2026-01-01.txt"] : null]))]);
+check('schede di imprese diverse riconosciute; partita IVA e codice fiscale della stessa impresa no', $idf(['11111111111'], '22222222222', '') && $idf(['11111111111'], '', '33333333333') && !$idf(['11111111111', '22222222222'], '22222222222', '11111111111') && !$idf([], '22222222222', '11111111111'));
+$sid = $sr; $sid['files'][] = ['id' => 'zz', 'slot' => 'B1', 'name' => 'x.pdf', 'extraction' => ['status' => 'pending']];
+check('documento caricato e non letto: bozza', count(IR_Document::issues($sid)) === count(IR_Document::issues($sr)) + 1);
+// capitoli con soli valori non valutabili
+$cn = $calc; foreach ($cn['nodes'] as &$x) { $x['value'] = null; } unset($x); foreach ($cn['data'] as &$x) { $x['value'] = null; } unset($x); $cn['checks'] = [];
+check('capitolo di calcolo con soli "n.v.": escluso', (new IR_Tables($state, $calc))->for_section('S3') !== [] && (new IR_Tables($state, $cn))->for_section('S3') === []);
+// numeri nel testo
+$ps = $state; $ps['extraction']['info'] = [['id' => 'fa', 'field' => 'altro', 'value' => 'ordini per 15000 euro e 1.200 clienti', 'file_id' => 'x', 'slot' => 'B1', 'page' => null]];
+$wn = static fn(string $t) => count(IR_Document::parse($t, $calc, $ps, [])['warnings']);
+check('numeri interi e con unità di misura segnalati; anni e norme no', $wn('Valore 15000 raggiunto.') === 1 && $wn('Incasso in 45 giorni.') === 1 && $wn('Circa 3 milioni di ricavi.') === 1 && $wn('Nel 2024 e nel 2025, art. 2086 c.c. e legge n. 14/2019.') === 0);
+check('numero di un fatto: ammesso solo dove il fatto è citato', $wn('Ordini per 15000 euro [[F:fa]].') === 0 && $wn('Ordini per 15000 euro.') === 1 && $wn("Ha 1.200 clienti [[F:fa]].\n\nDeve 1.200 euro.") === 1);
+// citazioni
+check('citazione: due importi con centesimi diversi non coincidono; il trattino vale zero solo da solo', !$cit('Totale 1.233,50', 1234.20) && $cit('Totale 1.233,50', 1234.0) && $cit('Totale 1.233,50', 1233.0) && !$cit('Totale 1.233,01', 1234.0) && !$cit('Voce 5-bis', 0.0) && !$cit('Perdita -12.500', 0.0) && $cit('Rimanenze - 12.500', 0.0) && $cit('Rimanenze —', 0.0) && $cit('Rimanenze 0', 0.0));
+// grafici
+$gc = $calc; $gp = $calc['periods']['last'];
+$gc['nodes']["CCC@$gp"]['formula'] = 'DSO + DIO − DPO complessivo'; $gc['nodes']["DPO_TOT@$gp"] = ['value' => 777.0, 'key' => 'DPO_TOT', 'period' => $gp] + $calc['nodes']["DPO@$gp"];
+$rm = new ReflectionMethod(IR_Charts::class, 'cashCycle'); $rm->setAccessible(true);
+check('ciclo di cassa: mostra il DPO usato nel calcolo', str_contains(json_encode($rm->invoke(new IR_Charts($state, $gc))), '777') && !str_contains(json_encode($rm->invoke(new IR_Charts($state, $calc))), '777'));
+$rs = new ReflectionMethod(IR_Charts::class, 'structureRows'); $rs->setAccessible(true);
+$g1 = $calc; $g1['nodes']["DI@$gp"]['value'] = null; $g2 = $calc; $g2['nodes']["PC@$gp"]['value'] = -5.0;
+check('struttura patrimoniale: niente barra con parti mancanti o negative', count($rs->invoke(new IR_Charts($state, $calc), $gp)) === 2 && count($rs->invoke(new IR_Charts($state, $g1), $gp)) === 1 && count($rs->invoke(new IR_Charts($state, $g2), $gp)) === 1);
+// approvazione, premessa, copertina, appendice
+$qs = $sr; $qs['kpi']['checks'][] = ['id' => 'Q_SCAD_DEB@2024', 'label' => 'x', 'period' => '2024', 'ok' => null];
+require_once IR_DIR . 'includes/class-ir-rest.php';
+check('scadenze non lette: approvazione solo con riserva', count(IR_Rest::approval_issues($qs)) === count(IR_Rest::approval_issues($sr)) + 1);
+$ck = $sdb; $ck['profile']['finalita'] = 'G'; $pj1 = json_encode(IR_Document::build($ck)['premessa'], JSON_UNESCAPED_UNICODE);
+$ck['files'][] = ['id' => 'b1', 'slot' => 'B1', 'name' => 'x.pdf', 'uploaded_at' => time(), 'extraction' => ['status' => 'done']]; $pj2 = json_encode(IR_Document::build($ck)['premessa'], JSON_UNESCAPED_UNICODE);
+check('check-up: "nessun documento interno" solo quando è vero', str_contains($pj1, 'Non sono stati esaminati documenti interni') && !str_contains($pj2, 'Non sono stati esaminati documenti interni'));
+$cvn = $calc; $cvn['nodes']["PFN_EBITDA@$gp"]['value'] = null;
+check('copertina: dichiara gli indicatori sul debito che mancano', str_contains(IR_Document::cover_summary($cvn)['note'], 'PFN/EBITDA') && !str_contains(IR_Document::cover_summary($calc)['note'], 'PFN/EBITDA'));
+$apn = implode(' ', array_merge(...array_column(IR_Document::build($sr)['appendice'], 'notes')));
+check('appendice: avvertenze sulle stime, senza ripetere le formule', str_contains($apn, 'Stima sui saldi di bilancio') && !str_contains($apn, '× 365'));
+
 // lavori in background: archivio in memoria al posto dei metadati di WordPress
 $GLOBALS['meta'] = []; $GLOBALS['post_opts'] = [];
 function wp_cache_delete() {} function get_post_meta($i, $k) { return $GLOBALS['meta'][$i][$k] ?? ''; } function update_post_meta($i, $k, $v) { $GLOBALS['meta'][$i][$k] = stripslashes($v); }
@@ -705,6 +755,13 @@ check('lavoro annullato e sostituito: il vecchio non salva nulla e non tocca que
 $hit = false;
 try { IR_Jobs::start(7, 'write', ['S3'], false, function () use (&$hit) { $hit = true; }); $blocked = false; } catch (RuntimeException $e) { $blocked = true; }
 check('nuova stesura rifiutata: il report esistente non viene azzerato', $blocked && !$hit);
+
+// lo stesso lavoro ripreso da un secondo processo: il primo non salva più
+$jb['report'] = null; IR_Store::save(8, $jb); IR_Jobs::start(8, 'write', ['S3']);
+IR_Claude::$during = static function () { $j = IR_Store::job(8); $j['run'] = 'altro'; IR_Store::save_job(8, $j); };
+IR_Jobs::run(8, IR_Store::job(8)['token']);
+IR_Claude::$during = null;
+check('stesso lavoro, secondo processo: il primo si ferma senza salvare', !isset(IR_Store::load(8)['report']['sections']['S3']) && IR_Store::job(8)['run'] === 'altro' && IR_Store::job(8)['status'] === 'running');
 
 echo "\n$ok superati, $fail falliti\n";
 exit($fail ? 1 : 0);

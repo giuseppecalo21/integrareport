@@ -545,6 +545,32 @@ final class IR_Tables
                 $out[$tid] = $t;
             }
         }
+        // un capitolo di calcolo in cui ogni indicatore è "n.v." non ha nulla da commentare
+        if ((IR_Catalog::sections()[$sid]['kind'] ?? '') === 'analitica' && $sid !== 'S22' && !self::has_values($out)) {
+            return [];
+        }
         return $out;
+    }
+
+    /** Vero se almeno una cella riporta un valore. Le tabelle senza riferimenti (solo testo) contano come compilate. */
+    public static function has_values(array $tables): bool
+    {
+        foreach ($tables as $t) {
+            $refs = 0;
+            foreach ($t['rows'] as $r) {
+                foreach ($r['cells'] as $c) {
+                    if ($c['ref'] !== null) {
+                        $refs++;
+                        if ($c['v'] !== 'n.v.') {
+                            return true;
+                        }
+                    }
+                }
+            }
+            if ($refs === 0) {
+                return true;
+            }
+        }
+        return false;
     }
 }

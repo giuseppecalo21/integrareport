@@ -39,7 +39,9 @@ REGOLE SUI FATTI DOCUMENTATI (INFORMAZIONI QUALITATIVE)
 
 POSIZIONE FINANZIARIA E SOSTENIBILITÀ DEL DEBITO (INDEROGABILE)
 - Posizione finanziaria netta (PFN): un valore positivo è indebitamento finanziario netto, cioè debiti finanziari superiori alla liquidità; un valore negativo è cassa netta, cioè liquidità superiore ai debiti finanziari. Attieniti alla \"lettura\" indicata accanto al valore e scrivi esplicitamente \"indebitamento netto\" o \"cassa netta\": mai presentare come favorevole una PFN positiva solo perché è positiva.
-- Non esprimere conclusioni sulla sostenibilità del debito, sulla capacità di rimborso o sull'assenza di tensioni finanziarie se PFN/EBITDA e DSCR non sono valutabili: dichiara che il giudizio non è possibile e quale documento servirebbe. Autonomia finanziaria, liquidità o utile, da soli, non bastano a sostenerlo.
+- Non esprimere conclusioni sulla sostenibilità del debito, sulla capacità di rimborso o sull'assenza di tensioni finanziarie se PFN/EBITDA, DSCR e copertura del servizio del debito non sono valutabili: dichiara che il giudizio non è possibile e quale documento servirebbe. Autonomia finanziaria, liquidità o utile, da soli, non bastano a sostenerlo.
+- Destinare l'utile a riserva rafforza il patrimonio, ma non genera di per sé liquidità né riduce i debiti: non presentarlo come una fonte di cassa.
+- Giorni di incasso, pagamento e giacenza sono stime sui saldi di fine esercizio, non tempi effettivi: presentali come tali.
 - Se una nota segnala finanziamenti dei soci esclusi, scadenze non rilevate o date non coerenti, riportala nel commento dell'indicatore interessato.
 - L'assenza di un'informazione non è un'informazione negativa: \"non disponibile\" non equivale a \"nessuno\" o a \"zero\".
 
@@ -183,7 +185,7 @@ FORMATO DI USCITA
         foreach (preg_split('/(?<=[.;:!?])\s+|\n+/u', (string) $plain) ?: [] as $s) {
             $cauta = preg_match('/non (è|sono|risulta|risultano) (valutabil|possibil|disponibil|determinabil)|non valutabil|non può|non consent|non permett|da verificare|occorr|servirebb/iu', $s);
             if ($noDebt && !$cauta && preg_match('/(debit|indebitament)\w*[^.]{0,90}\b(sostenibil|gestibil|rimborsabil)|\b(sostenibil|gestibil)\w*[^.]{0,70}(debit|indebitament)|capacità di (rimborso|servire il debito)/iu', $s)) {
-                $out['debito'] = 'Il testo esprime un giudizio sul debito, ma PFN/EBITDA e DSCR non sono valutabili: «' . mb_substr(trim($s), 0, 160) . '». Correggi o rigenera il capitolo.';
+                $out['debito'] = 'Il testo esprime un giudizio sul debito, ma PFN/EBITDA, DSCR e copertura del servizio del debito non sono valutabili: «' . mb_substr(trim($s), 0, 160) . '». Correggi o rigenera il capitolo.';
             }
             if ($pfn && min($pfn) > 0 && !$cauta && preg_match('/cassa netta|posizione di cassa positiva|liquidità netta (positiva|superiore)/iu', $s)) {
                 $out['pfn'] = 'Il testo parla di cassa netta, ma la posizione finanziaria netta è un indebitamento (valore positivo): «' . mb_substr(trim($s), 0, 160) . '».';
